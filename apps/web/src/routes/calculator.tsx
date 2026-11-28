@@ -1,9 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { CostCalculator } from '@/features/calculator/CostCalculator'
 
 export const Route = createFileRoute('/calculator')({
-  component: RouteComponent,
+  component: CostCalculator,
 })
-
-function RouteComponent() {
-  return <div>Hello "/calculator"!</div>
-}

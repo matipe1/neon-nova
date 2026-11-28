@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { Filament } from '../../../../types/domain';
+import type { Filament } from '@/types/domain';
 
 interface FilamentModalProps {
   isOpen: boolean;

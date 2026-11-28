@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { Order, OrderItem, OrderStatus, Product, Filament, Supply } from '../../../../types/domain';
+import type { Order, OrderItem, OrderStatus, Product, Filament, Supply } from '@/types/domain';
 
 interface OrderModalProps {
   isOpen: boolean;

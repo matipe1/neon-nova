@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import type { Product, Filament, Supply, PrintComponent, SupplyComponent } from '../../../../types/domain';
-import { ImageUploader } from '../../../ui/ImageUploader';
+import type { Product, Filament, Supply, PrintComponent, SupplyComponent } from '@/types/domain';
+import { ImageUploader } from '@/components/ui/ImageUploader';
 
 interface ProductModalProps {
   isOpen: boolean;

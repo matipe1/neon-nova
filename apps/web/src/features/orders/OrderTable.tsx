@@ -1,5 +1,5 @@
-import type { Order, OrderStatus } from '../../../types/domain';
-import BadgeStatus from '../../ui/BadgeStatus';
+import type { Order, OrderStatus } from '@/types/domain';
+import BadgeStatus from '@/components/ui/BadgeStatus';
 
 interface OrderTableProps {
   orders: Order[];

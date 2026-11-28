@@ -1,4 +1,4 @@
-import type { Filament } from '../../../types/domain';
+import type { Filament } from '@/types/domain';
 
 interface FilamentTableProps {
   filaments: Filament[];

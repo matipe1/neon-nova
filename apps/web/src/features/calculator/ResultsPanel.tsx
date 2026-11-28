@@ -1,4 +1,4 @@
-import type { CalculationResult } from '../../../types/calculator';
+import type { CalculationResult } from '@/types/calculator';
 
 interface ResultsPanelProps {
   results: CalculationResult;

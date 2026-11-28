@@ -1,4 +1,4 @@
-import type { Supply } from '../../../types/domain';
+import type { Supply } from '@/types/domain';
 
 interface SupplyTableProps {
   supplies: Supply[];

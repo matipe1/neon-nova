@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculatorRouteImport } from './routes/calculator'
+import { Route as CatalogoRouteImport } from './routes/catalogo'
 import { Route as FinancesRouteImport } from './routes/finances'
+import { Route as PanelRouteImport } from './routes/panel'
 import { Route as InventoryIndexRouteImport } from './routes/inventory/index'
 import { Route as InventoryFilamentsRouteImport } from './routes/inventory/filaments'
 import { Route as InventorySuppliesRouteImport } from './routes/inventory/supplies'
@@ -30,9 +32,19 @@ const CalculatorRoute = CalculatorRouteImport.update({
   path: '/calculator',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CatalogoRoute = CatalogoRouteImport.update({
+  id: '/catalogo',
+  path: '/catalogo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinancesRoute = FinancesRouteImport.update({
   id: '/finances',
   path: '/finances',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PanelRoute = PanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryIndexRoute = InventoryIndexRouteImport.update({
@@ -75,7 +87,9 @@ const InventoryProductsProductIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/catalogo': typeof CatalogoRoute
   '/finances': typeof FinancesRoute
+  '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -87,7 +101,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/catalogo': typeof CatalogoRoute
   '/finances': typeof FinancesRoute
+  '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -100,7 +116,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/catalogo': typeof CatalogoRoute
   '/finances': typeof FinancesRoute
+  '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
@@ -114,7 +132,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/calculator'
+    | '/catalogo'
     | '/finances'
+    | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
@@ -126,7 +146,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/calculator'
+    | '/catalogo'
     | '/finances'
+    | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
@@ -138,7 +160,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/calculator'
+    | '/catalogo'
     | '/finances'
+    | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
@@ -151,7 +175,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalculatorRoute: typeof CalculatorRoute
+  CatalogoRoute: typeof CatalogoRoute
   FinancesRoute: typeof FinancesRoute
+  PanelRoute: typeof PanelRoute
   InventoryFilamentsRoute: typeof InventoryFilamentsRoute
   InventorySuppliesRoute: typeof InventorySuppliesRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
@@ -177,11 +203,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalculatorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/catalogo': {
+      id: '/catalogo'
+      path: '/catalogo'
+      fullPath: '/catalogo'
+      preLoaderRoute: typeof CatalogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finances': {
       id: '/finances'
       path: '/finances'
       fullPath: '/finances'
       preLoaderRoute: typeof FinancesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/panel': {
+      id: '/panel'
+      path: '/panel'
+      fullPath: '/panel'
+      preLoaderRoute: typeof PanelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory/': {
@@ -239,7 +279,9 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalculatorRoute: CalculatorRoute,
+  CatalogoRoute: CatalogoRoute,
   FinancesRoute: FinancesRoute,
+  PanelRoute: PanelRoute,
   InventoryFilamentsRoute: InventoryFilamentsRoute,
   InventorySuppliesRoute: InventorySuppliesRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,

@@ -1,4 +1,4 @@
-import type { Product } from '../../../types/domain';
+import type { Product } from '@/types/domain';
 
 interface ProductTableProps {
   products: Product[];

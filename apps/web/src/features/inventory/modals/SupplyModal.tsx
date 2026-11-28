@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import type { Supply } from '../../../../types/domain';
+import type { Supply } from '@/types/domain';
 
 interface SupplyModalProps {
   isOpen: boolean;

@@ -1,13 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { StorefrontHome } from '../features/storefront/StorefrontHome'
 
 export const Route = createFileRoute('/')({
-    component: HomeComponent,
+  component: StorefrontHome,
 })
-
-function HomeComponent() {
-    return (
-        <div className="p-2">
-            <h3>Welcome Home!</h3>
-        </div>
-    )
-}

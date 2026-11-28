@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { CalculatorFormData, PrintPieceInput, SupplyItemInput } from '../../../types/calculator';
-import { calculateCost } from '../../../utils/calculator-logic';
+import type { CalculatorFormData, PrintPieceInput, SupplyItemInput } from '@/types/calculator';
+import { calculateCost } from '@/utils/calculator-logic';
 import { ResultsPanel } from './ResultsPanel';
 
 interface CostCalculatorProps {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Order, OrderStatus, Product, Filament, Supply } from '../../../types/domain';
+import type { Order, OrderStatus, Product, Filament, Supply } from '@/types/domain';
 import { OrderTable } from './OrderTable';
 import { OrderModal } from './modals/OrderModal';
 

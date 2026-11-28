@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Filament, Supply } from '../../../types/domain';
+import type { Filament, Supply } from '@/types/domain';
 import { FilamentTable } from './FilamentTable';
 import { SupplyTable } from './SupplyTable';
 import { LowStockAlertBanner } from './LowStockAlertBanner';

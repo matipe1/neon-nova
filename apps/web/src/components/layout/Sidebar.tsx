@@ -1,7 +1,6 @@
 import { useLocation } from '@tanstack/react-router';
 import { useState } from 'react';
 import { NavItem } from './NavItem';
-import logo from '@/assets/neonnova-logo.svg';
 
 import {
   LayoutDashboard,
@@ -28,7 +27,7 @@ export const Sidebar = () => {
     <aside className="w-64 h-screen bg-zinc-950 border-r border-zinc-800/80 flex flex-col sticky top-0 select-none text-zinc-100">
       {/* Header / Brand */}
       <div className="p-5 flex items-center gap-3 border-b border-zinc-800/60">
-        <img src={logo} alt="" width={36} height={36} className="size-9 shrink-0" />
+        <img src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" width={36} height={36} className="size-9 shrink-0" />
         <div className="flex flex-col min-w-0">
           <h1 className="text-base font-bold tracking-tight text-white truncate">
             Neon Nova

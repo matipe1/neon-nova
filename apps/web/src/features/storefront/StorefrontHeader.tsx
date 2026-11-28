@@ -11,6 +11,7 @@ export function StorefrontHeader({ isHome = false }: { isHome?: boolean }) {
             <Link to="/catalogo">Catálogo</Link>
             <a href="#nosotros">Nosotros</a>
             <a href="#contacto">Contacto</a>
+            <Link className="panel-link" to="/panel">Panel</Link>
           </>
         ) : (
           <>

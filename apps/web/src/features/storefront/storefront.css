@@ -482,3 +482,18 @@
     transform:translate(25px,-35px)
   }
 }
+
+.storefront .panel-link {
+  padding: .35rem .85rem;
+  border: 1px solid #cdb0ff88;
+  border-radius: 8px;
+}
+.storefront .panel-link:hover {
+  background: #cdb0ff26;
+}
+@media (max-width: 540px) {
+  .storefront header nav a[href="#nosotros"],
+  .storefront header nav a[href="#contacto"] {
+    display: none;
+  }
+}

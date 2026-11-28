@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import logo from '../storefront/logo.png'
 
+const demoMode = import.meta.env.DEV && import.meta.env.MODE === 'demo'
+  && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+const demoSessionKey = 'neonnova.demo-panel-session'
+
 export function PanelAccess({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
-  const [session, setSession] = useState<Session | null | undefined>()
+  const path = useRouterState({ select: ({ location }) => location.pathname.replace(/\/$/, '') })
+  const [demoSession, setDemoSession] = useState(() => demoMode && sessionStorage.getItem(demoSessionKey) === 'active')
+  const [session, setSession] = useState<Session | null | undefined>(demoMode ? null : undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isAdmin = session?.user.app_metadata.role === 'admin'
 
   useEffect(() => {
+    if (demoMode) return
     let adminId: string | undefined
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
       const nextAdminId = next?.user.app_metadata.role === 'admin' ? next.user.id : undefined
@@ -28,6 +35,19 @@ export function PanelAccess({ children }: { children: ReactNode }) {
     event.preventDefault()
     if (busy) return
     const fields = new FormData(event.currentTarget)
+    if (import.meta.env.DEV && demoMode) {
+      if (String(fields.get('email')).trim().toLowerCase() !== 'admin@admin.com'
+        || fields.get('password') !== 'Admin!123') {
+        setError('Revisá el correo y la contraseña de prueba.')
+        return
+      }
+
+      sessionStorage.setItem(demoSessionKey, 'active')
+      setError('')
+      setDemoSession(true)
+      return
+    }
+
     setBusy(true)
     setError('')
     try {
@@ -44,6 +64,12 @@ export function PanelAccess({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    if (demoSession) {
+      sessionStorage.removeItem(demoSessionKey)
+      setDemoSession(false)
+      return
+    }
+
     setBusy(true)
     setError('')
     try {
@@ -56,16 +82,23 @@ export function PanelAccess({ children }: { children: ReactNode }) {
     }
   }
 
-  if (isAdmin) {
+  if (isAdmin || demoSession) {
     return (
       <>
         <div className="flex items-center justify-end gap-4 border-b border-zinc-800 bg-zinc-950 px-5 py-2 text-sm text-zinc-100">
+          {demoSession && <span className="mr-auto text-zinc-400">Modo de prueba local</span>}
           {error && <p role="alert">{error}</p>}
           <button className="rounded-md px-3 py-2 hover:bg-zinc-800 disabled:opacity-60" type="button" onClick={signOut} disabled={busy}>
             Cerrar sesión
           </button>
         </div>
-        {children}
+        {demoSession && path !== '/panel' && path !== '/calculator' ? (
+          <main className="mx-auto max-w-lg p-8 text-zinc-100">
+            <h1 className="text-xl font-bold">Área de prueba</h1>
+            <p className="my-3">Esta cuenta permite recorrer el panel inicial y usar la calculadora.</p>
+            <Link className="underline underline-offset-4" to="/calculator">Abrir calculadora</Link>
+          </main>
+        ) : children}
       </>
     )
   }

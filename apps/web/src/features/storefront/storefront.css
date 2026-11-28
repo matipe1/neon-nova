@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Inter Tight";
+  src: url("./inter-tight-750-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 750;
+  font-display: swap;
+}
+
 .storefront {
   & {
     color-scheme:light;
@@ -157,10 +165,11 @@
     }
   }
   .hero h1 {
+    font-family:"Inter Tight","Avenir Next",Avenir,sans-serif;
     font-size:clamp(35px,7.6vw,96px);
     letter-spacing:-.04em;
     line-height:1.03;
-    font-weight:700
+    font-weight:750
   }
   .hero h1 span {
     display:block

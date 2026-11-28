@@ -6,7 +6,6 @@ export const orderStatusLabels = {
   PENDING: 'Pendiente',
   CONFIRMED: 'Confirmado',
   COMPLETED: 'Finalizado',
-  PAID: 'Cobrado',
   REJECTED: 'Rechazado',
   CANCELLED: 'Cancelado',
 } satisfies Record<OrderStatus, string>

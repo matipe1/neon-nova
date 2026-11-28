@@ -1,17 +1,20 @@
+import { CircleCheck, Eye, Trash2 } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
 import BadgeStatus from '@/components/ui/BadgeStatus';
 
 interface OrderTableProps {
   orders: Order[];
-  onEdit: (order: Order) => void;
+  onView: (order: Order) => void;
   onDelete: (id: string) => void;
+  onTogglePaid: (id: string) => void;
   onChangeStatus: (id: string, newStatus: OrderStatus) => void;
 }
 
 export const OrderTable = ({
   orders,
-  onEdit,
+  onView,
   onDelete,
+  onTogglePaid,
   onChangeStatus,
 }: OrderTableProps) => {
   if (orders.length === 0) {
@@ -60,7 +63,6 @@ export const OrderTable = ({
             }}
           >
             <th style={thStyle}>Cliente</th>
-            <th style={thStyle}>Teléfono</th>
             <th style={thStyle}>Ítems del Pedido</th>
             <th style={thStyle}>Total</th>
             <th style={thStyle}>Estado</th>
@@ -73,6 +75,7 @@ export const OrderTable = ({
             const itemsSummary = item.items
               ? item.items.map((i) => `${i.quantity}x ${i.item_name}`).join(', ')
               : 'Sin ítems';
+            const needsQuote = item.source === 'CATALOG' && item.total_price === 0;
 
             return (
               <tr
@@ -83,32 +86,8 @@ export const OrderTable = ({
                 }}
               >
                 <td style={tdStyle}>
-                  <div>
-                    <strong style={{ color: '#ffffff', fontSize: '15px', display: 'block' }}>
-                      {item.customer_name}
-                    </strong>
-                    {item.customer_notes && (
-                      <span
-                        style={{
-                          fontSize: '12px',
-                          color: '#71717a',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          lineHeight: '1.3',
-                          marginTop: '2px',
-                        }}
-                        title={item.customer_notes}
-                      >
-                        {item.customer_notes}
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td style={tdStyle}>
-                  <span style={{ color: '#cbd5e1', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                  <strong className="block text-[15px] text-white">{item.customer_name}</strong>
+                  <span className="mt-0.5 block whitespace-nowrap text-sm text-zinc-400">
                     {item.customer_phone || 'Sin teléfono'}
                   </span>
                 </td>
@@ -129,12 +108,11 @@ export const OrderTable = ({
                   </span>
                 </td>
                 <td style={tdStyle}>
-                  <span style={{ color: '#4ade80', fontWeight: 800, fontSize: '15px' }}>
-                    {item.source === 'CATALOG' && item.total_price === 0 ? 'A cotizar' : '$' + item.total_price.toLocaleString('es-AR')}
+                  <span className={needsQuote ? 'whitespace-nowrap text-zinc-400' : 'whitespace-nowrap text-[15px] font-bold text-green-400 tabular-nums'}>
+                    {needsQuote ? 'A cotizar' : '$' + item.total_price.toLocaleString('es-AR')}
                   </span>
                 </td>
                 <td style={tdStyle}>
-                  {item.source === 'CATALOG' && <span className="mb-1 block text-xs text-zinc-400">Catálogo web</span>}
                   <BadgeStatus
                     status={item.status}
                     size="sm"
@@ -147,20 +125,34 @@ export const OrderTable = ({
                   </span>
                 </td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <div className="flex justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => onEdit(item)}
-                      style={btnEditStyle}
+                      onClick={() => onTogglePaid(item.id)}
+                      aria-label="Cobrado"
+                      aria-pressed={item.is_paid === true}
+                      title={item.is_paid ? 'Cobrado · quitar marca' : 'Marcar como cobrado'}
+                      className={actionClass + ' border-zinc-700 text-zinc-300 hover:bg-zinc-800 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-950 aria-pressed:text-emerald-300'}
                     >
-                      Ver / Editar
+                      <CircleCheck size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onView(item)}
+                      aria-label="Ver detalle"
+                      title="Ver detalle"
+                      className={actionClass + ' border-zinc-700 text-zinc-200 hover:bg-zinc-800'}
+                    >
+                      <Eye size={17} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDelete(item.id)}
-                      style={btnDeleteStyle}
+                      aria-label="Eliminar"
+                      title="Eliminar"
+                      className={actionClass + ' border-red-900/70 text-red-300 hover:bg-red-950/60'}
                     >
-                      Eliminar
+                      <Trash2 size={17} aria-hidden="true" />
                     </button>
                   </div>
                 </td>
@@ -183,26 +175,6 @@ const tdStyle: React.CSSProperties = {
   color: '#e4e4e7',
 };
 
-const btnEditStyle: React.CSSProperties = {
-  backgroundColor: '#27272a',
-  color: '#f4f4f5',
-  border: '1px solid #3f3f46',
-  borderRadius: '6px',
-  padding: '6px 12px',
-  fontSize: '12px',
-  fontWeight: 600,
-  cursor: 'pointer',
-};
-
-const btnDeleteStyle: React.CSSProperties = {
-  backgroundColor: 'rgba(239, 68, 68, 0.1)',
-  color: '#f87171',
-  border: '1px solid rgba(239, 68, 68, 0.2)',
-  borderRadius: '6px',
-  padding: '6px 12px',
-  fontSize: '12px',
-  fontWeight: 600,
-  cursor: 'pointer',
-};
+const actionClass = 'grid size-9 shrink-0 place-items-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400';
 
 export default OrderTable;

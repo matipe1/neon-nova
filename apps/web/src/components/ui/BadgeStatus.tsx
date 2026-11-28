@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { OrderStatus } from '../../types/domain';
 import { editableStatuses, orderStatusLabels } from '@/features/orders/orderStatus';
 
@@ -32,11 +33,6 @@ const statusConfig = {
     textColor: '#c4b5fd',
     borderColor: 'rgba(168, 85, 247, 0.3)',
   },
-  PAID: {
-    bgColor: 'rgba(34, 197, 94, 0.15)',
-    textColor: '#4ade80',
-    borderColor: 'rgba(34, 197, 94, 0.3)',
-  },
   CANCELLED: {
     bgColor: 'rgba(239, 68, 68, 0.15)',
     textColor: '#f87171',
@@ -63,28 +59,27 @@ export const BadgeStatus = ({ status, size = 'md', onChange }: Props) => {
     color: config.textColor,
     letterSpacing: '0.02em',
     transition: 'all 0.2s ease',
-    outline: 'none',
     ...sizeStyles[size],
   };
 
   if (onChange) {
     return (
-      <select
-        aria-label="Cambiar estado del pedido"
-        value={status}
-        onChange={(e) => onChange(e.target.value as OrderStatus)}
-        style={{
-          ...commonStyle,
-          cursor: 'pointer',
-          appearance: 'auto',
-        }}
-      >
-        {editableStatuses(status).map((option) => (
-          <option key={option} value={option} style={{ backgroundColor: '#18181b', color: statusConfig[option].textColor }}>
-            {orderStatusLabels[option]}
-          </option>
-        ))}
-      </select>
+      <span className="relative inline-flex w-36 shrink-0">
+        <select
+          aria-label="Cambiar estado del pedido"
+          value={status}
+          onChange={(e) => onChange(e.target.value as OrderStatus)}
+          className="w-full cursor-pointer appearance-none pr-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
+          style={{ ...commonStyle, paddingRight: '28px' }}
+        >
+          {editableStatuses(status).map((option) => (
+            <option key={option} value={option} style={{ backgroundColor: '#18181b', color: statusConfig[option].textColor }}>
+              {orderStatusLabels[option]}
+            </option>
+          ))}
+        </select>
+        <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" style={{ color: config.textColor }} />
+      </span>
     );
   }
 

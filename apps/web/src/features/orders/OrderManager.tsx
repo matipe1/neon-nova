@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Order, OrderStatus, Product, Filament, Supply } from '@/types/domain';
 import { OrderTable } from './OrderTable';
@@ -96,7 +97,7 @@ export const OrderManager = () => {
     const saved = saveOrders((prev) => {
       const exists = prev.some((o) => o.id === savedItem.id);
       if (exists) {
-        return prev.map((o) => (o.id === savedItem.id ? savedItem : o));
+        return prev.map((o) => (o.id === savedItem.id ? { ...savedItem, is_paid: o.is_paid } : o));
       }
       return [savedItem, ...prev];
     });
@@ -133,12 +134,18 @@ export const OrderManager = () => {
   });
 
   // KPIs de Ventas y Presupuestos
-  const totalSalesAmount = orders
-    .filter((o) => o.status === 'PAID' || o.status === 'CONFIRMED')
-    .reduce((acc, o) => acc + o.total_price, 0);
+  const unconfirmedSales = orders
+    .filter((order) => order.status === 'UNCONFIRMED')
+    .reduce((total, order) => total + order.total_price, 0);
+  const confirmedSales = orders
+    .filter((order) => order.status === 'CONFIRMED' || order.status === 'COMPLETED')
+    .reduce((total, order) => total + order.total_price, 0);
 
-  const activeOrdersCount = orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING').length;
-  const unconfirmedCount = orders.filter((o) => o.status === 'UNCONFIRMED').length;
+  function togglePaid(id: string) {
+    saveOrders((previous) => previous.map((order) =>
+      order.id === id ? { ...order, is_paid: !order.is_paid, updated_at: new Date().toISOString() } : order,
+    ));
+  }
 
   return (
     <div
@@ -194,28 +201,17 @@ export const OrderManager = () => {
 
       {storageError && <p role="alert" className="mb-4 text-red-300">No se pudo acceder al guardado del navegador.</p>}
 
-      {/* KPI Cards */}
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <div style={kpiCardStyle}>
-          <span style={kpiLabelStyle}>Total Ventas (Confirmadas/Pagadas)</span>
-          <strong style={{ fontSize: '24px', fontWeight: 900, color: '#4ade80' }}>
-            ${totalSalesAmount.toLocaleString('es-AR')}
-          </strong>
-        </div>
-
-        <div style={kpiCardStyle}>
-          <span style={kpiLabelStyle}>Pedidos en Producción / Activos</span>
-          <strong style={{ fontSize: '24px', fontWeight: 900, color: '#ffffff' }}>
-            {activeOrdersCount} pedido(s)
-          </strong>
-        </div>
-
-        <div style={kpiCardStyle}>
-          <span style={kpiLabelStyle}>Pedidos sin confirmar</span>
-          <strong style={{ fontSize: '24px', fontWeight: 900, color: '#60a5fa' }}>
-            {unconfirmedCount} pedido(s)
-          </strong>
-        </div>
+        {[
+          { label: 'Ventas sin confirmar', value: '$' + unconfirmedSales.toLocaleString('es-AR') },
+          { label: 'Ventas confirmadas', value: '$' + confirmedSales.toLocaleString('es-AR') },
+          { label: 'Cantidad total de pedidos', value: orders.length.toLocaleString('es-AR') },
+        ].map(({ label, value }) => (
+          <div style={kpiCardStyle} key={label}>
+            <span style={kpiLabelStyle}>{label}</span>
+            <strong className="text-2xl font-bold text-white tabular-nums">{value}</strong>
+          </div>
+        ))}
       </div>
 
       {/* Barra de Controles: Filtro de Estado y Buscador */}
@@ -229,26 +225,20 @@ export const OrderManager = () => {
           gap: '16px',
         }}
       >
-        {/* Selector de Estado */}
-        <select
-          value={selectedStatus}
-          onChange={(e) => setSelectedStatus(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '8px',
-            backgroundColor: '#18181b',
-            border: '1px solid #27272a',
-            color: '#ffffff',
-            fontSize: '13px',
-            outline: 'none',
-            cursor: 'pointer',
-          }}
-        >
-          <option value="Todos">Todos los Estados</option>
-          {Object.entries(orderStatusLabels).map(([status, label]) => (
-            <option key={status} value={status}>{label}</option>
-          ))}
-        </select>
+        <label className="relative inline-flex">
+          <span className="sr-only">Filtrar por estado</span>
+          <select
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+            className="h-9 w-44 cursor-pointer appearance-none rounded-lg border border-zinc-800 bg-zinc-900 px-3 pr-9 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
+          >
+            <option value="Todos">Todos los estados</option>
+            {Object.entries(orderStatusLabels).map(([status, label]) => (
+              <option key={status} value={status}>{label}</option>
+            ))}
+          </select>
+          <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300" />
+        </label>
 
         {/* Buscador Rápido por Nombre o Ítem */}
         <div style={{ position: 'relative', width: '280px' }}>
@@ -275,11 +265,12 @@ export const OrderManager = () => {
       {/* Tabla de Pedidos */}
       <OrderTable
         orders={filteredOrders}
-        onEdit={(ord) => {
+        onView={(ord) => {
           setEditingOrder(ord);
           setIsModalOpen(true);
         }}
         onDelete={handleDeleteOrder}
+        onTogglePaid={togglePaid}
         onChangeStatus={handleChangeStatus}
       />
 

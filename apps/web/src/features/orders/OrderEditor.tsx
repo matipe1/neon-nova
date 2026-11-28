@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Calculator, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Calculator, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { CalculationResult } from '@/types/calculator'
 import type { Order, OrderItem, OrderStatus } from '@/types/domain'
 import { CostCalculator } from '@/features/calculator/CostCalculator'
 import { editableStatuses, orderStatusLabels } from './orderStatus'
-import { orderProducts } from './orderProducts'
+import { chopProduct, orderProducts } from './orderProducts'
+import { CustomerPicker, savedCustomers } from './CustomerPicker'
 import { readOrders, updateOrders } from './localOrders'
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 })
@@ -15,13 +16,14 @@ const secondaryClass = 'inline-flex items-center gap-2 rounded-lg border border-
 const primaryClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500'
 
 export function OrderEditor({ orderId }: { orderId?: string }) {
-  let existing: Order | undefined
+  let orders: Order[]
   try {
-    if (orderId) existing = readOrders().find((order) => order.id === orderId)
+    orders = readOrders()
   } catch {
     return <p className="p-6 text-red-300" role="alert">No se pudo leer el pedido guardado en este navegador.</p>
   }
 
+  const existing = orderId ? orders.find((order) => order.id === orderId) : undefined
   if (orderId && !existing) {
     return (
       <div className="space-y-3 p-6">
@@ -31,11 +33,13 @@ export function OrderEditor({ orderId }: { orderId?: string }) {
     )
   }
 
-  return <OrderForm key={orderId ?? 'new'} existing={existing} />
+  return <OrderForm key={orderId ?? 'new'} existing={existing} customers={savedCustomers(orders)} />
 }
 
-function OrderForm({ existing }: { existing?: Order }) {
+function OrderForm({ existing, customers }: { existing?: Order; customers: ReturnType<typeof savedCustomers> }) {
   const navigate = useNavigate()
+  const [customerName, setCustomerName] = useState(existing?.customer_name ?? '')
+  const [customerPhone, setCustomerPhone] = useState(existing?.customer_phone ?? '')
   const [items, setItems] = useState<OrderItem[]>(existing?.items ?? [])
   const [itemEditorId, setItemEditorId] = useState<string | null>(null)
   const [adding, setAdding] = useState<'catalog' | 'quote' | null>(null)
@@ -53,17 +57,13 @@ function OrderForm({ existing }: { existing?: Order }) {
     setItems((previous) => [...previous, { ...item, id, order_id: existing?.id ?? '', quantity: 1 }])
     setAdding(null)
     setDirty(true)
-    return id
   }
 
   function addProduct() {
     const product = orderProducts.find(({ id }) => id === productId)
     if (!product) return
-    const id = addItem({ item_name: product.name, product_id: product.id, unit_cost: product.unitCost, unit_sale_price: product.unitPrice })
+    addItem({ item_name: product.name, product_id: product.id, unit_cost: product.unitCost, unit_sale_price: product.unitPrice })
     setProductId('')
-    if (!product.unitPrice) {
-      setItemEditorId(id)
-    }
   }
 
   function addQuote(result: CalculationResult) {
@@ -83,7 +83,7 @@ function OrderForm({ existing }: { existing?: Order }) {
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
-    const customer = String(fields.get('customer')).trim()
+    const customer = customerName.trim()
     const status = existing ? fields.get('status') as OrderStatus : 'PENDING'
     if (!customer || !items.length || items.some((item) => !item.item_name.trim()
       || !Number.isSafeInteger(item.quantity) || item.quantity < 1
@@ -100,7 +100,7 @@ function OrderForm({ existing }: { existing?: Order }) {
       id,
       source: existing?.source ?? 'PANEL',
       customer_name: customer,
-      customer_phone: String(fields.get('phone')).trim(),
+      customer_phone: customerPhone.trim(),
       customer_notes: String(fields.get('notes')).trim(),
       status,
       total_cost: estimatedCost,
@@ -143,8 +143,18 @@ function OrderForm({ existing }: { existing?: Order }) {
           <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5" aria-labelledby="customer-heading">
             <h2 id="customer-heading" className="mb-4 text-lg font-semibold">Datos del cliente</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm">Nombre del cliente <input name="customer" className={fieldClass} required defaultValue={existing?.customer_name} maxLength={100} /></label>
-              <label className="text-sm">Teléfono / WhatsApp <input name="phone" type="tel" className={fieldClass} defaultValue={existing?.customer_phone} maxLength={35} /></label>
+              <CustomerPicker
+                customers={customers}
+                value={customerName}
+                onChange={setCustomerName}
+                inputClass={fieldClass}
+                onSelect={({ name, phone }) => {
+                  setCustomerName(name)
+                  setCustomerPhone(phone)
+                  setDirty(true)
+                }}
+              />
+              <label className="text-sm">Teléfono / WhatsApp <input name="phone" type="tel" className={fieldClass} value={customerPhone} onChange={(event) => setCustomerPhone(event.currentTarget.value)} maxLength={35} /></label>
               <label className="text-sm sm:col-span-2">Notas (opcional) <textarea name="notes" rows={2} className={fieldClass} defaultValue={existing?.customer_notes} /></label>
             </div>
           </section>
@@ -161,10 +171,13 @@ function OrderForm({ existing }: { existing?: Order }) {
             {adding === 'catalog' && (
               <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
                 <label className="min-w-0 flex-1 text-sm">Producto
-                  <select value={productId} onChange={(event) => setProductId(event.currentTarget.value)} className={fieldClass}>
-                    <option value="">Elegí un producto</option>
-                    {orderProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-                  </select>
+                  <span className="relative block">
+                    <select value={productId} onChange={(event) => setProductId(event.currentTarget.value)} className={fieldClass + ' appearance-none pr-9'}>
+                      <option value="">Elegí un producto</option>
+                      {orderProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+                    </select>
+                    <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300" />
+                  </span>
                 </label>
                 <button type="button" className={primaryClass + ' disabled:opacity-50'} onClick={addProduct} disabled={!productId}>Agregar producto</button>
               </div>
@@ -186,28 +199,33 @@ function OrderForm({ existing }: { existing?: Order }) {
               <p className="mt-4 py-3 text-sm text-zinc-400">Agregá un producto del catálogo o cotizá una pieza a medida.</p>
             ) : (
               <ul className="mt-4 divide-y divide-zinc-800">
-                {items.map((item) => (
-                  <li key={item.id} className="py-3">
-                    <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_4.5rem_minmax(6rem,7rem)_auto]">
-                      <div className="min-w-0">
-                        <p className="break-words text-sm font-semibold">{item.item_name}</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-3">
-                          <button type="button" className="text-sm text-zinc-400 underline-offset-4 hover:underline" aria-expanded={itemEditorId === item.id} onClick={() => setItemEditorId(itemEditorId === item.id ? null : item.id)}>Editar ítem</button>
-                          <button type="button" className="text-red-300 hover:text-red-200" title="Quitar ítem" aria-label={'Quitar ' + item.item_name} onClick={() => { setItems((previous) => previous.filter(({ id }) => id !== item.id)); setDirty(true) }}><Trash2 size={15} aria-hidden="true" /></button>
+                {items.map((item) => {
+                  const isChop = item.product_id === chopProduct.id
+                    || (existing?.source === 'CATALOG' && item.item_name === chopProduct.itemName)
+                  const unpriced = isChop && item.unit_sale_price === 0
+                  return (
+                    <li key={item.id} className="py-3">
+                      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_4.5rem_minmax(6rem,7rem)_auto]">
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-semibold">{item.item_name}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-3">
+                            <button type="button" className="grid size-7 place-items-center rounded text-zinc-300 hover:bg-zinc-800 hover:text-white" title="Editar ítem" aria-label={'Editar ' + item.item_name} aria-expanded={itemEditorId === item.id} onClick={() => setItemEditorId(itemEditorId === item.id ? null : item.id)}><Pencil size={15} aria-hidden="true" /></button>
+                            <button type="button" className="text-red-300 hover:text-red-200" title="Quitar ítem" aria-label={'Quitar ' + item.item_name} onClick={() => { setItems((previous) => previous.filter(({ id }) => id !== item.id)); setDirty(true) }}><Trash2 size={15} aria-hidden="true" /></button>
+                          </div>
                         </div>
+                        <label className="text-xs text-zinc-300">Cantidad <input className={fieldClass} type="number" min={1} required step={1} value={item.quantity || ''} onChange={(e) => changeItem(item.id, { quantity: Number(e.currentTarget.value) })} /></label>
+                        <label className="text-xs text-zinc-300">Precio unitario <input className={fieldClass} type="number" min={0} required={!isChop} step="any" value={unpriced ? '' : item.unit_sale_price} placeholder={isChop ? 'A cotizar' : undefined} onChange={(e) => changeItem(item.id, { unit_sale_price: Number(e.currentTarget.value) })} /></label>
+                        <div className="pb-1 text-sm tabular-nums sm:text-right"><p className="text-xs text-zinc-400">Subtotal</p><strong className={unpriced ? 'font-medium text-zinc-400' : undefined}>{unpriced ? 'A cotizar' : currency.format(item.quantity * item.unit_sale_price)}</strong></div>
                       </div>
-                      <label className="text-xs text-zinc-300">Cantidad <input className={fieldClass} type="number" min={1} required step={1} value={item.quantity || ''} onChange={(e) => changeItem(item.id, { quantity: Number(e.currentTarget.value) })} /></label>
-                      <label className="text-xs text-zinc-300">Precio unitario <input className={fieldClass} type="number" min={0} required step="any" value={item.unit_sale_price} onChange={(e) => changeItem(item.id, { unit_sale_price: Number(e.currentTarget.value) })} /></label>
-                      <div className="pb-1 text-sm tabular-nums sm:text-right"><p className="text-xs text-zinc-400">Subtotal</p><strong>{currency.format(item.quantity * item.unit_sale_price)}</strong></div>
-                    </div>
-                    {itemEditorId === item.id && (
-                      <div className="mt-3 grid gap-3 rounded-lg bg-zinc-950 p-3 sm:grid-cols-2">
-                        <label className="text-xs">Nombre del ítem <input className={fieldClass} required value={item.item_name} onChange={(e) => changeItem(item.id, { item_name: e.currentTarget.value })} /></label>
-                        <label className="text-xs">Costo unitario <input className={fieldClass} type="number" min={0} required step="any" value={item.unit_cost} onChange={(e) => changeItem(item.id, { unit_cost: Number(e.currentTarget.value) })} /></label>
-                      </div>
+                      {itemEditorId === item.id && (
+                        <div className="mt-3 grid gap-3 rounded-lg bg-zinc-950 p-3 sm:grid-cols-2">
+                          <label className="text-xs">Nombre del ítem <input className={fieldClass} required value={item.item_name} onChange={(e) => changeItem(item.id, { item_name: e.currentTarget.value })} /></label>
+                          <label className="text-xs">Costo unitario <input className={fieldClass} type="number" min={0} required={!isChop} step="any" value={isChop && item.unit_cost === 0 ? '' : item.unit_cost} placeholder={isChop ? 'Sin definir' : undefined} onChange={(e) => changeItem(item.id, { unit_cost: Number(e.currentTarget.value) })} /></label>
+                        </div>
                     )}
                   </li>
-                ))}
+                  )
+                })}
               </ul>
             )}
           </section>

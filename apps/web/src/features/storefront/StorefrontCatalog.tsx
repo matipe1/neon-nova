@@ -4,6 +4,7 @@ import { StorefrontHeader } from './StorefrontHeader'
 import { whatsappUrl } from './whatsapp'
 import { demoMode } from '@/lib/demoMode'
 import { DemoCatalogRequest } from './DemoCatalogRequest'
+import { chopProduct } from '@/features/orders/orderProducts'
 import './storefront.css'
 
 const productInquiry = encodeURIComponent('¡Hola! Quiero consultar por el chop de Boca de 700 cc.')
@@ -17,8 +18,8 @@ export function StorefrontCatalog() {
         <article className="card">
           <img src={chop} alt="Chop de Boca con el escudo azul y amarillo en relieve" width={712} height={950} />
           <div>
-            <h2>Chop de Boca</h2>
-            <p>700 cc, vaso de aluminio y exterior impreso en 3D con escudo en relieve.</p>
+            <h2>{chopProduct.name}</h2>
+            <p>{chopProduct.description}</p>
             {demoMode ? <DemoCatalogRequest /> : whatsappUrl ? (
               <a className="button primary" href={whatsappUrl + '?text=' + productInquiry}>Consultar por WhatsApp</a>
             ) : (

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { updateOrders } from '@/features/orders/localOrders'
+import { chopProduct } from '@/features/orders/orderProducts'
 import type { Order } from '@/types/domain'
 
 export function DemoCatalogRequest() {
@@ -28,7 +29,7 @@ export function DemoCatalogRequest() {
       created_at: date,
       updated_at: date,
       items: [{
-        id: crypto.randomUUID(), order_id: id, item_name: 'Chop de Boca · 700 cc',
+        id: crypto.randomUUID(), order_id: id, product_id: chopProduct.id, item_name: chopProduct.itemName,
         quantity, unit_cost: 0, unit_sale_price: 0,
       }],
     }

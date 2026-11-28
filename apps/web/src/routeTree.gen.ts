@@ -19,6 +19,7 @@ import { Route as InventoryFilamentsRouteImport } from './routes/inventory/filam
 import { Route as InventorySuppliesRouteImport } from './routes/inventory/supplies'
 import { Route as OrdersIndexRouteImport } from './routes/orders/index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders/$orderId'
+import { Route as OrdersNuevoRouteImport } from './routes/orders/nuevo'
 import { Route as InventoryProductsIndexRouteImport } from './routes/inventory/products/index'
 import { Route as InventoryProductsProductIdRouteImport } from './routes/inventory/products/$productId'
 
@@ -72,6 +73,11 @@ const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   path: '/orders/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrdersNuevoRoute = OrdersNuevoRouteImport.update({
+  id: '/orders/nuevo',
+  path: '/orders/nuevo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const InventoryProductsIndexRoute = InventoryProductsIndexRouteImport.update({
   id: '/inventory/products/',
   path: '/inventory/products/',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/nuevo': typeof OrdersNuevoRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -107,6 +114,7 @@ export interface FileRoutesByTo {
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/nuevo': typeof OrdersNuevoRoute
   '/inventory': typeof InventoryIndexRoute
   '/orders': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -122,6 +130,7 @@ export interface FileRoutesById {
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/nuevo': typeof OrdersNuevoRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
+    | '/orders/nuevo'
     | '/inventory/'
     | '/orders/'
     | '/inventory/products/$productId'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
+    | '/orders/nuevo'
     | '/inventory'
     | '/orders'
     | '/inventory/products/$productId'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
+    | '/orders/nuevo'
     | '/inventory/'
     | '/orders/'
     | '/inventory/products/$productId'
@@ -181,6 +193,7 @@ export interface RootRouteChildren {
   InventoryFilamentsRoute: typeof InventoryFilamentsRoute
   InventorySuppliesRoute: typeof InventorySuppliesRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
+  OrdersNuevoRoute: typeof OrdersNuevoRoute
   InventoryIndexRoute: typeof InventoryIndexRoute
   OrdersIndexRoute: typeof OrdersIndexRoute
   InventoryProductsProductIdRoute: typeof InventoryProductsProductIdRoute
@@ -259,6 +272,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/orders/nuevo': {
+      id: '/orders/nuevo'
+      path: '/orders/nuevo'
+      fullPath: '/orders/nuevo'
+      preLoaderRoute: typeof OrdersNuevoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/inventory/products/': {
       id: '/inventory/products/'
       path: '/inventory/products'
@@ -285,6 +305,7 @@ const rootRouteChildren: RootRouteChildren = {
   InventoryFilamentsRoute: InventoryFilamentsRoute,
   InventorySuppliesRoute: InventorySuppliesRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
+  OrdersNuevoRoute: OrdersNuevoRoute,
   InventoryIndexRoute: InventoryIndexRoute,
   OrdersIndexRoute: OrdersIndexRoute,
   InventoryProductsProductIdRoute: InventoryProductsProductIdRoute,

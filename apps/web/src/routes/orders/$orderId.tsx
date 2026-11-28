@@ -1,9 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { OrderEditor } from '@/features/orders/OrderEditor'
 
 export const Route = createFileRoute('/orders/$orderId')({
-  component: RouteComponent,
+  component: EditOrder,
 })
 
-function RouteComponent() {
-  return <div>Hello "/orders/$orderId"!</div>
+function EditOrder() {
+  const { orderId } = Route.useParams()
+  return <OrderEditor orderId={orderId} />
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { calculateCost } from '@/utils/calculator-logic'
+import type { CalculationResult } from '@/types/calculator'
 import { ResultsPanel } from './ResultsPanel'
 
 const defaults = {
@@ -67,7 +68,7 @@ function isValid(value: string, { min = 0, max = Infinity, step }: Field) {
     && (step !== 1 || Number.isInteger(number))
 }
 
-export function CostCalculator() {
+export function CostCalculator({ onQuote }: { onQuote?: (result: CalculationResult) => void } = {}) {
   const [amounts, setAmounts] = useState(initialAmounts)
   const [isLedFrame, setIsLedFrame] = useState(false)
   const [edited, setEdited] = useState<Partial<Record<FieldName, boolean>>>({})
@@ -140,7 +141,7 @@ export function CostCalculator() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
-      <h1 className="mb-6 text-3xl font-bold tracking-tight text-zinc-100">Nueva cotización</h1>
+      {!onQuote && <h1 className="mb-6 text-3xl font-bold tracking-tight text-zinc-100">Nueva cotización</h1>}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.65fr)]">
         <div className="grid gap-4">
           <fieldset className={panelClass}>
@@ -171,6 +172,16 @@ export function CostCalculator() {
         </div>
         <div className="min-w-0 lg:sticky lg:top-6">
           <ResultsPanel results={results} profitMargin={number('profitMargin')} />
+          {onQuote && (
+            <button
+              type="button"
+              onClick={() => { if (results) onQuote(results) }}
+              disabled={!results || results.productionSubtotal <= 0 || !Number.isFinite(results.recommendedPrice)}
+              className="mt-3 w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
+            >
+              Agregar pieza al pedido
+            </button>
+          )}
         </div>
       </div>
     </div>

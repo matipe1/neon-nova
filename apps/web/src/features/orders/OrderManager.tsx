@@ -1,65 +1,11 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { Order, OrderStatus, Product, Filament, Supply } from '@/types/domain';
+import { Link } from '@tanstack/react-router';
+import type { Order, OrderStatus } from '@/types/domain';
 import { OrderTable } from './OrderTable';
-import { OrderModal } from './modals/OrderModal';
-import { demoMode } from '@/lib/demoMode';
+import { OrderDetails } from './OrderDetails';
 import { editableStatuses, orderStatusLabels } from './orderStatus';
 import { ordersStorageKey, readOrders, updateOrders } from './localOrders';
-
-const mockProducts: Product[] = [
-  {
-    id: 'prod-1',
-    name: 'Cartel LED Neón Batman 40x30',
-    description: '',
-    category_id: 'Carteles Neón',
-    stock_quantity: 4,
-    min_stock_alert: 2,
-    unit_cost: 8500,
-    sale_price: 25500,
-    tags: ['neon'],
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'prod-2',
-    name: 'Lámpara Minecraft Bloque LED',
-    description: '',
-    category_id: 'Lámparas 3D',
-    stock_quantity: 1,
-    min_stock_alert: 3,
-    unit_cost: 3200,
-    sale_price: 9800,
-    tags: ['minecraft'],
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-];
-
-const mockFilaments: Filament[] = [
-  {
-    id: 'fil-1',
-    brand: 'Grilon3',
-    type: 'PLA',
-    color: 'Negro',
-    cost_per_gram: 18,
-    stock_grams: 850,
-    min_stock_alert: 200,
-    created_at: new Date().toISOString(),
-  },
-];
-
-const mockSupplies: Supply[] = [
-  {
-    id: 'sup-1',
-    name: 'Fuente 12V 5A',
-    unit_cost: 4500,
-    stock_quantity: 5,
-    unit_of_measure: 'unit',
-    min_stock_alert: 2,
-    created_at: new Date().toISOString(),
-  },
-];
 
 export const OrderManager = () => {
   const [orders, setOrders] = useState<Order[]>(() => {
@@ -89,24 +35,8 @@ export const OrderManager = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('Todos');
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
-
-  // Handlers CRUD
-  const handleSaveOrder = (savedItem: Order) => {
-    const saved = saveOrders((prev) => {
-      const exists = prev.some((o) => o.id === savedItem.id);
-      if (exists) {
-        return prev.map((o) => (o.id === savedItem.id ? { ...savedItem, is_paid: o.is_paid } : o));
-      }
-      return [savedItem, ...prev];
-    });
-    if (saved && !editingOrder) {
-      setSearchTerm('');
-      setSelectedStatus('Todos');
-    }
-    return saved;
-  };
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
+  const detailOrder = orders.find((order) => order.id === detailOrderId);
 
   const handleDeleteOrder = (id: string) => {
     if (confirm('¿Estás seguro de eliminar esta venta / presupuesto?')) {
@@ -115,7 +45,7 @@ export const OrderManager = () => {
   };
 
   const handleChangeStatus = (id: string, newStatus: OrderStatus) => {
-    saveOrders((prev) =>
+    return saveOrders((prev) =>
       prev.map((o) => o.id === id && editableStatuses(o.status).includes(newStatus)
         ? { ...o, status: newStatus, updated_at: new Date().toISOString() } : o)
     );
@@ -177,26 +107,9 @@ export const OrderManager = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingOrder(null);
-            setIsModalOpen(true);
-          }}
-          style={{
-            backgroundColor: '#a855f7',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '10px',
-            padding: '12px 20px',
-            fontSize: '14px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)',
-          }}
-        >
+        <Link to="/orders/nuevo" className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500">
           Nuevo presupuesto
-        </button>
+        </Link>
       </div>
 
       {storageError && <p role="alert" className="mb-4 text-red-300">No se pudo acceder al guardado del navegador.</p>}
@@ -265,28 +178,19 @@ export const OrderManager = () => {
       {/* Tabla de Pedidos */}
       <OrderTable
         orders={filteredOrders}
-        onView={(ord) => {
-          setEditingOrder(ord);
-          setIsModalOpen(true);
-        }}
+        onView={(order) => setDetailOrderId(order.id)}
         onDelete={handleDeleteOrder}
         onTogglePaid={togglePaid}
         onChangeStatus={handleChangeStatus}
       />
 
-      {/* Modal de Alta / Edición de Pedido */}
-      <OrderModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingOrder(null);
-        }}
-        onSave={handleSaveOrder}
-        editingOrder={editingOrder}
-        availableProducts={demoMode ? mockProducts : []}
-        availableFilaments={demoMode ? mockFilaments : []}
-        availableSupplies={demoMode ? mockSupplies : []}
-      />
+      {detailOrder && (
+        <OrderDetails
+          order={detailOrder}
+          onClose={() => setDetailOrderId(null)}
+          onStatusChange={handleChangeStatus}
+        />
+      )}
     </div>
   );
 };

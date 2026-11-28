@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculatorRouteImport } from './routes/calculator'
 import { Route as CatalogoRouteImport } from './routes/catalogo'
+import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as FinancesRouteImport } from './routes/finances'
 import { Route as PanelRouteImport } from './routes/panel'
 import { Route as InventoryIndexRouteImport } from './routes/inventory/index'
@@ -19,7 +20,7 @@ import { Route as InventoryFilamentsRouteImport } from './routes/inventory/filam
 import { Route as InventorySuppliesRouteImport } from './routes/inventory/supplies'
 import { Route as OrdersIndexRouteImport } from './routes/orders/index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders/$orderId'
-import { Route as OrdersNuevoRouteImport } from './routes/orders/nuevo'
+import { Route as OrdersNewRouteImport } from './routes/orders/new'
 import { Route as InventoryProductsIndexRouteImport } from './routes/inventory/products/index'
 import { Route as InventoryProductsProductIdRouteImport } from './routes/inventory/products/$productId'
 
@@ -36,6 +37,11 @@ const CalculatorRoute = CalculatorRouteImport.update({
 const CatalogoRoute = CatalogoRouteImport.update({
   id: '/catalogo',
   path: '/catalogo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomersRoute = CustomersRouteImport.update({
+  id: '/customers',
+  path: '/customers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinancesRoute = FinancesRouteImport.update({
@@ -73,9 +79,9 @@ const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   path: '/orders/$orderId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrdersNuevoRoute = OrdersNuevoRouteImport.update({
-  id: '/orders/nuevo',
-  path: '/orders/nuevo',
+const OrdersNewRoute = OrdersNewRouteImport.update({
+  id: '/orders/new',
+  path: '/orders/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InventoryProductsIndexRoute = InventoryProductsIndexRouteImport.update({
@@ -94,12 +100,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
   '/catalogo': typeof CatalogoRoute
+  '/customers': typeof CustomersRoute
   '/finances': typeof FinancesRoute
   '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
-  '/orders/nuevo': typeof OrdersNuevoRoute
+  '/orders/new': typeof OrdersNewRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -109,12 +116,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
   '/catalogo': typeof CatalogoRoute
+  '/customers': typeof CustomersRoute
   '/finances': typeof FinancesRoute
   '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
-  '/orders/nuevo': typeof OrdersNuevoRoute
+  '/orders/new': typeof OrdersNewRoute
   '/inventory': typeof InventoryIndexRoute
   '/orders': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -125,12 +133,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
   '/catalogo': typeof CatalogoRoute
+  '/customers': typeof CustomersRoute
   '/finances': typeof FinancesRoute
   '/panel': typeof PanelRoute
   '/inventory/filaments': typeof InventoryFilamentsRoute
   '/inventory/supplies': typeof InventorySuppliesRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
-  '/orders/nuevo': typeof OrdersNuevoRoute
+  '/orders/new': typeof OrdersNewRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
@@ -142,12 +151,13 @@ export interface FileRouteTypes {
     | '/'
     | '/calculator'
     | '/catalogo'
+    | '/customers'
     | '/finances'
     | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
-    | '/orders/nuevo'
+    | '/orders/new'
     | '/inventory/'
     | '/orders/'
     | '/inventory/products/$productId'
@@ -157,12 +167,13 @@ export interface FileRouteTypes {
     | '/'
     | '/calculator'
     | '/catalogo'
+    | '/customers'
     | '/finances'
     | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
-    | '/orders/nuevo'
+    | '/orders/new'
     | '/inventory'
     | '/orders'
     | '/inventory/products/$productId'
@@ -172,12 +183,13 @@ export interface FileRouteTypes {
     | '/'
     | '/calculator'
     | '/catalogo'
+    | '/customers'
     | '/finances'
     | '/panel'
     | '/inventory/filaments'
     | '/inventory/supplies'
     | '/orders/$orderId'
-    | '/orders/nuevo'
+    | '/orders/new'
     | '/inventory/'
     | '/orders/'
     | '/inventory/products/$productId'
@@ -188,12 +200,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalculatorRoute: typeof CalculatorRoute
   CatalogoRoute: typeof CatalogoRoute
+  CustomersRoute: typeof CustomersRoute
   FinancesRoute: typeof FinancesRoute
   PanelRoute: typeof PanelRoute
   InventoryFilamentsRoute: typeof InventoryFilamentsRoute
   InventorySuppliesRoute: typeof InventorySuppliesRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
-  OrdersNuevoRoute: typeof OrdersNuevoRoute
+  OrdersNewRoute: typeof OrdersNewRoute
   InventoryIndexRoute: typeof InventoryIndexRoute
   OrdersIndexRoute: typeof OrdersIndexRoute
   InventoryProductsProductIdRoute: typeof InventoryProductsProductIdRoute
@@ -221,6 +234,13 @@ declare module '@tanstack/react-router' {
       path: '/catalogo'
       fullPath: '/catalogo'
       preLoaderRoute: typeof CatalogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customers': {
+      id: '/customers'
+      path: '/customers'
+      fullPath: '/customers'
+      preLoaderRoute: typeof CustomersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/finances': {
@@ -272,11 +292,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersOrderIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/orders/nuevo': {
-      id: '/orders/nuevo'
-      path: '/orders/nuevo'
-      fullPath: '/orders/nuevo'
-      preLoaderRoute: typeof OrdersNuevoRouteImport
+    '/orders/new': {
+      id: '/orders/new'
+      path: '/orders/new'
+      fullPath: '/orders/new'
+      preLoaderRoute: typeof OrdersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inventory/products/': {
@@ -300,12 +320,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalculatorRoute: CalculatorRoute,
   CatalogoRoute: CatalogoRoute,
+  CustomersRoute: CustomersRoute,
   FinancesRoute: FinancesRoute,
   PanelRoute: PanelRoute,
   InventoryFilamentsRoute: InventoryFilamentsRoute,
   InventorySuppliesRoute: InventorySuppliesRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
-  OrdersNuevoRoute: OrdersNuevoRoute,
+  OrdersNewRoute: OrdersNewRoute,
   InventoryIndexRoute: InventoryIndexRoute,
   OrdersIndexRoute: OrdersIndexRoute,
   InventoryProductsProductIdRoute: InventoryProductsProductIdRoute,

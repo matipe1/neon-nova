@@ -107,7 +107,7 @@ export const OrderManager = () => {
           </p>
         </div>
 
-        <Link to="/orders/nuevo" className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500">
+        <Link to="/orders/new" className="rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500">
           Nuevo presupuesto
         </Link>
       </div>

@@ -21,13 +21,6 @@ export function ResultsPanel({ results, profitMargin }: { results: CalculationRe
             <p className="break-words text-4xl font-bold tracking-tight text-zinc-50 tabular-nums">{cost(results.recommendedPrice)}</p>
             <p className="mt-1 text-sm text-violet-200">Margen ×{profitMargin}</p>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-amber-800/60 bg-amber-950/40 p-3">
-            <div>
-              <p className="text-sm font-semibold text-amber-200">Mercado Libre</p>
-              <p className="text-xs text-amber-300">Comisión ~16%</p>
-            </div>
-            <p className="text-lg font-bold text-amber-200 tabular-nums">{cost(results.mercadoLibrePrice)}</p>
-          </div>
           <dl className="space-y-2 text-sm tabular-nums">
             {([
               ['Costo de materiales', results.totalMaterialCost],
@@ -49,6 +42,13 @@ export function ResultsPanel({ results, profitMargin }: { results: CalculationRe
               <dd className="text-right">{cost(results.netProfit)}</dd>
             </div>
           </dl>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-amber-800/60 bg-amber-950/40 p-3">
+            <div>
+              <p className="text-sm font-semibold text-amber-200">Mercado Libre</p>
+              <p className="text-xs text-amber-300">Comisión ~16%</p>
+            </div>
+            <p className="text-lg font-bold text-amber-200 tabular-nums">{cost(results.mercadoLibrePrice)}</p>
+          </div>
         </div>
       )}
     </aside>

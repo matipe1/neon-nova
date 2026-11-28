@@ -1,13 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { PanelWelcome } from '@/components/layout/PanelWelcome'
 
 export const Route = createFileRoute('/panel')({
-    component: HomeComponent,
+  component: () => <PanelWelcome section="Home" />,
 })
-
-function HomeComponent() {
-    return (
-        <div className="p-2">
-            <h3>Welcome Home!</h3>
-        </div>
-    )
-}

@@ -8,6 +8,10 @@ import logo from '../storefront/logo.png'
 import { demoMode } from '@/lib/demoMode'
 
 const demoSessionKey = 'neonnova.demo-panel-session'
+const demoPanelPaths = new Set([
+  '/panel', '/calculator', '/orders', '/customers', '/finances',
+  '/inventory', '/inventory/filaments', '/inventory/supplies', '/inventory/products',
+])
 
 export function PanelAccess({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -91,7 +95,7 @@ export function PanelAccess({ children }: { children: ReactNode }) {
             Cerrar sesión
           </button>
         </div>
-        {demoSession && !['/panel', '/calculator', '/orders', '/customers'].includes(path) && !/^\/orders\/[^/]+$/.test(path) ? (
+        {demoSession && !demoPanelPaths.has(path) && !/^\/(?:orders|inventory\/products)\/[^/]+$/.test(path) ? (
           <main className="mx-auto max-w-lg p-8 text-zinc-100">
             <h1 className="text-xl font-bold">Área de prueba</h1>
             <p className="my-3">Esta cuenta permite probar el panel, la calculadora y los pedidos.</p>

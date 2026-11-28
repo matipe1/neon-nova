@@ -1,3 +1,5 @@
+import { PanelWelcome } from '@/components/layout/PanelWelcome';
+import { demoMode } from '@/lib/demoMode';
 import { useState } from 'react';
 import type { TransactionType, CreateFinancialTransaction } from '@/features/finances/types';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +18,7 @@ import {
 } from '../features/finances';
 
 export const Route = createFileRoute('/finances')({
-  component: FinancesComponent,
+  component: demoMode ? () => <PanelWelcome section="Finanzas" /> : FinancesComponent,
 });
 
 function FinancesComponent() {

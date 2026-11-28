@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import type { Product, Filament, Supply, PrintComponent, SupplyComponent } from '@/types/domain';
+import type { Product, Filament, Supply, PrintComponent, SupplyComponent, ProductVariant } from '@/types/domain';
 import { ImageUploader } from '@/components/ui/ImageUploader';
 
 interface ProductModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (product: Product) => void;
+  onSave: (product: Product) => Promise<boolean>;
+  categories: { id: string; name: string }[];
   editingProduct?: Product | null;
   availableFilaments?: Filament[];
   availableSupplies?: Supply[];
@@ -24,6 +25,7 @@ export const ProductModal = ({
   isOpen,
   onClose,
   onSave,
+  categories,
   editingProduct,
   availableFilaments = [],
   availableSupplies = [],
@@ -31,13 +33,19 @@ export const ProductModal = ({
   // --- Estados Principales del Formulario ---
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [categoryId, setCategoryId] = useState('Sin categoría');
+  const [categoryId, setCategoryId] = useState('');
   const [stockQuantity, setStockQuantity] = useState<number>(0);
   const [minStockAlert, setMinStockAlert] = useState<number>(0);
   const [unitCost, setUnitCost] = useState<number>(0);
   const [salePrice, setSalePrice] = useState<number>(0);
   const [images, setImages] = useState<string[]>([]);
   const [tagsInput, setTagsInput] = useState('');
+
+  const [published, setPublished] = useState(false);
+  const [available, setAvailable] = useState(true);
+  const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   // --- Lista de Componentes / Piezas 3D (con Vinculación de Filamento Opcional) ---
   const [selectedComponents, setSelectedComponents] = useState<ExtendedPrintComponent[]>([
@@ -68,10 +76,14 @@ export const ProductModal = ({
   const [showToast, setShowToast] = useState(false);
 
   useEffect(() => {
+    setPublished(editingProduct?.published ?? false);
+    setAvailable(editingProduct?.available ?? true);
+    setVariants(editingProduct?.variants ?? []);
+    setSaveError('');
     if (editingProduct) {
       setName(editingProduct.name);
       setDescription(editingProduct.description || '');
-      setCategoryId(editingProduct.category_id || 'Sin categoría');
+      setCategoryId(editingProduct.category_id || '');
       setStockQuantity(editingProduct.stock_quantity);
       setMinStockAlert(editingProduct.min_stock_alert ?? 0);
       setUnitCost(editingProduct.unit_cost);
@@ -113,7 +125,7 @@ export const ProductModal = ({
     } else {
       setName('');
       setDescription('');
-      setCategoryId('Sin categoría');
+      setCategoryId('');
       setStockQuantity(0);
       setMinStockAlert(0);
       setUnitCost(0);
@@ -249,9 +261,13 @@ export const ProductModal = ({
     }, 4000);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || saving) return;
+    if ((published && !categoryId) || variants.some((variant) => !variant.name.trim() || variant.price <= 0)) {
+      setSaveError('Elegí una categoría para publicar y revisá el nombre y precio de cada presentación.');
+      return;
+    }
 
     const tagsArr = tagsInput
       .split(',')
@@ -270,7 +286,10 @@ export const ProductModal = ({
       id: editingProduct ? editingProduct.id : crypto.randomUUID(),
       name: name.trim(),
       description: description.trim(),
-      category_id: categoryId.trim(),
+      category_id: categoryId,
+      published,
+      available,
+      variants: variants.map((variant) => ({ ...variant, name: variant.name.trim() })),
       stock_quantity: Number(stockQuantity) || 0,
       min_stock_alert: Number(minStockAlert) || 0,
       unit_cost: Number(unitCost) || 0,
@@ -283,8 +302,11 @@ export const ProductModal = ({
       updated_at: new Date().toISOString(),
     };
 
-    onSave(productToSave);
-    onClose();
+    setSaving(true);
+    const saved = await onSave(productToSave);
+    setSaving(false);
+    if (saved) onClose();
+    else setSaveError('No se pudo guardar el producto. Intentá de nuevo.');
   };
 
   return (
@@ -325,13 +347,27 @@ export const ProductModal = ({
                   onChange={(e) => setCategoryId(e.target.value)}
                   style={inputStyle}
                 >
-                  <option value="Sin categoría">Sin categoría</option>
-                  <option value="Carteles Neón">Carteles Neón</option>
-                  <option value="Lámparas 3D">Lámparas 3D</option>
-                  <option value="Mates & Accesorios">Mates & Accesorios</option>
-                  <option value="General">General</option>
+                  <option value="">Sin categoría</option>
+                  {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                 </select>
               </div>
+
+              <div className="flex flex-wrap gap-4">
+                <label><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Publicar en catálogo</label>
+                <label><input type="checkbox" checked={available} onChange={(event) => setAvailable(event.target.checked)} /> Disponible para pedidos</label>
+              </div>
+              <div className="space-y-2">
+                <p className="font-semibold">Presentaciones opcionales</p>
+                {variants.map((variant) => (
+                  <div key={variant.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,7rem)_auto] items-end gap-2">
+                    <label>Nombre<input required value={variant.name} maxLength={70} style={inputStyle} onChange={(event) => setVariants((current) => current.map((item) => item.id === variant.id ? { ...item, name: event.target.value } : item))} /></label>
+                    <label>Precio<input required type="number" min="0.01" step="0.01" max="9999999999" style={inputStyle} value={variant.price || ''} onChange={(event) => setVariants((current) => current.map((item) => item.id === variant.id ? { ...item, price: Number(event.target.value) } : item))} /></label>
+                    <button type="button" className="p-2 text-red-300" onClick={() => setVariants((current) => current.filter((item) => item.id !== variant.id))}>Quitar</button>
+                  </div>
+                ))}
+                <button type="button" style={btnCalculateCostStyle} onClick={() => setVariants([...variants, { id: crypto.randomUUID(), name: '', price: 0 }])}>Agregar presentación</button>
+              </div>
+              {saveError && <p role="alert" className="text-red-300">{saveError}</p>}
 
               {/* Subida e inspección de imágenes cuadradas */}
               <div>
@@ -382,7 +418,9 @@ export const ProductModal = ({
                 <input
                   type="number"
                   min="0"
-                  placeholder="0"
+                  max="9999999999"
+                  step="0.01"
+                  placeholder="A cotizar"
                   value={salePrice || ''}
                   onChange={(e) => setSalePrice(parseFloat(e.target.value) || 0)}
                   style={inputStyle}
@@ -395,7 +433,7 @@ export const ProductModal = ({
           <div style={cardSectionStyle}>
             <h3 style={cardTitleStyle}>Stock terminado</h3>
             <p style={{ color: '#a1a1aa', fontSize: '13px', margin: '-8px 0 16px 0', lineHeight: 1.4 }}>
-              Si ya tenés unidades hechas, cargá cuántas. Al vender este producto se descuenta de acá en vez de descontar filamento.
+              Registrá cuántas unidades terminadas tenés. Las solicitudes del catálogo quedan pendientes de revisión.
             </p>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '12px' }}>
@@ -434,7 +472,7 @@ export const ProductModal = ({
             <button type="button" onClick={onClose} style={btnCancelStyle}>
               Cancelar
             </button>
-            <button type="submit" style={btnCreateProductStyle}>
+            <button type="submit" disabled={saving} style={btnCreateProductStyle}>
               {editingProduct ? 'Guardar producto' : 'Crear producto'}
             </button>
           </div>

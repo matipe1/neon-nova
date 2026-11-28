@@ -13,7 +13,16 @@ export interface SupplyComponent {
   quantity_required: number;
 }
 
+export interface ProductVariant {
+  id: string;
+  name: string;
+  price: number;
+}
+
 export interface Product {
+  published?: boolean;
+  available?: boolean;
+  variants?: ProductVariant[];
   id: string;
   name: string;
   description: string;
@@ -56,6 +65,8 @@ export interface OrderItem {
   order_id: string;
   product_id?: string;
   item_name: string;
+  variant_id?: string;
+  notes?: string;
   quantity: number;
   unit_cost: number;
   unit_sale_price: number;

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { PanelWelcome } from '@/components/layout/PanelWelcome'
+import { ProductManager } from '@/features/products/ProductManager'
 
 export const Route = createFileRoute('/inventory/products/')({
-  component: () => <PanelWelcome section="Productos" />,
+  component: ProductManager,
 })

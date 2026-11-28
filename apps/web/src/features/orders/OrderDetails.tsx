@@ -9,7 +9,7 @@ const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: '
 interface Props {
   order: Order
   onClose: () => void
-  onStatusChange: (id: string, status: OrderStatus) => boolean
+  onStatusChange: (id: string, status: OrderStatus) => void
 }
 
 export function OrderDetails({ order, onClose, onStatusChange }: Props) {
@@ -66,6 +66,7 @@ export function OrderDetails({ order, onClose, onStatusChange }: Props) {
                 <li key={item.id} className="flex justify-between gap-4 py-3 text-sm">
                   <div className="min-w-0">
                     <p className="break-words font-medium">{item.item_name}</p>
+                    {item.notes && <p className="break-words text-zinc-400">{item.notes}</p>}
                     <p className="text-zinc-400">
                       {item.quantity} u.{(!needsQuote || item.unit_sale_price > 0) && ' · ' + currency.format(item.unit_sale_price) + ' por unidad'}
                     </p>

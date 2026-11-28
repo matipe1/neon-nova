@@ -6,9 +6,11 @@ import type { CalculationResult } from '@/types/calculator'
 import type { Order, OrderItem, OrderStatus } from '@/types/domain'
 import { CostCalculator } from '@/features/calculator/CostCalculator'
 import { editableStatuses, orderStatusLabels } from './orderStatus'
-import { chopProduct, orderProducts } from './orderProducts'
+import { chopProduct } from './orderProducts'
+import { useInventory } from '@/features/products/catalogData'
+import { useQueryClient } from '@tanstack/react-query'
 import { CustomerPicker, savedCustomers } from './CustomerPicker'
-import { readOrders, updateOrders } from './localOrders'
+import { useOrders, writeOrder } from './orderRepository'
 
 const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const fieldClass = 'mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 focus-visible:outline-2 focus-visible:outline-violet-400'
@@ -16,12 +18,16 @@ const secondaryClass = 'inline-flex items-center gap-2 rounded-lg border border-
 const primaryClass = 'inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500'
 
 export function OrderEditor({ orderId }: { orderId?: string }) {
-  let orders: Order[]
-  try {
-    orders = readOrders()
-  } catch {
-    return <p className="p-6 text-red-300" role="alert">No se pudo leer el pedido guardado en este navegador.</p>
-  }
+  const query = useOrders()
+  const inventory = useInventory()
+  if (query.isPending || inventory.isPending) return <p className="p-6" role="status">Cargando pedido…</p>
+  if (query.isError) return <p className="p-6 text-red-300" role="alert">No se pudo cargar el pedido.</p>
+  const orders = query.data
+  const products = (inventory.data?.products ?? []).flatMap<OrderProduct>((product) =>
+    product.variants?.length
+      ? product.variants.map((variant) => ({ id: variant.id, productId: product.id, variantId: variant.id, name: product.name + ' · ' + variant.name, unitCost: product.unit_cost, unitPrice: variant.price }))
+      : [{ id: product.id, productId: product.id, variantId: undefined, name: product.name, unitCost: product.unit_cost, unitPrice: product.sale_price }],
+  )
 
   const existing = orderId ? orders.find((order) => order.id === orderId) : undefined
   if (orderId && !existing) {
@@ -33,10 +39,14 @@ export function OrderEditor({ orderId }: { orderId?: string }) {
     )
   }
 
-  return <OrderForm key={orderId ?? 'new'} existing={existing} customers={savedCustomers(orders)} />
+  return <OrderForm key={orderId ?? 'new'} existing={existing} customers={savedCustomers(orders)} orderProducts={products} />
 }
 
-function OrderForm({ existing, customers }: { existing?: Order; customers: ReturnType<typeof savedCustomers> }) {
+type OrderProduct = { id: string; productId: string; variantId?: string; name: string; unitCost: number; unitPrice: number }
+
+function OrderForm({ existing, customers, orderProducts }: { existing?: Order; customers: ReturnType<typeof savedCustomers>; orderProducts: OrderProduct[] }) {
+  const client = useQueryClient()
+  const [saving, setSaving] = useState(false)
   const navigate = useNavigate()
   const [customerName, setCustomerName] = useState(existing?.customer_name ?? '')
   const [customerPhone, setCustomerPhone] = useState(existing?.customer_phone ?? '')
@@ -52,7 +62,7 @@ function OrderForm({ existing, customers }: { existing?: Order; customers: Retur
   const total = items.reduce((sum, item) => sum + item.unit_sale_price * item.quantity, 0)
   const estimatedCost = items.reduce((sum, item) => sum + item.unit_cost * item.quantity, 0)
 
-  function addItem(item: Pick<OrderItem, 'item_name' | 'product_id' | 'unit_cost' | 'unit_sale_price'>) {
+  function addItem(item: Pick<OrderItem, 'item_name' | 'product_id' | 'variant_id' | 'unit_cost' | 'unit_sale_price'>) {
     const id = crypto.randomUUID()
     setItems((previous) => [...previous, { ...item, id, order_id: existing?.id ?? '', quantity: 1 }])
     setAdding(null)
@@ -62,7 +72,7 @@ function OrderForm({ existing, customers }: { existing?: Order; customers: Retur
   function addProduct() {
     const product = orderProducts.find(({ id }) => id === productId)
     if (!product) return
-    addItem({ item_name: product.name, product_id: product.id, unit_cost: product.unitCost, unit_sale_price: product.unitPrice })
+    addItem({ item_name: product.name, product_id: product.productId, variant_id: product.variantId, unit_cost: product.unitCost, unit_sale_price: product.unitPrice })
     setProductId('')
   }
 
@@ -80,8 +90,9 @@ function OrderForm({ existing, customers }: { existing?: Order; customers: Retur
     setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...changes } : item))
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
     const fields = new FormData(event.currentTarget)
     const customer = customerName.trim()
     const status = existing ? fields.get('status') as OrderStatus : 'PENDING'
@@ -110,20 +121,17 @@ function OrderForm({ existing, customers }: { existing?: Order; customers: Retur
       items: items.map((item) => ({ ...item, item_name: item.item_name.trim(), order_id: id })),
     }
 
+    setSaving(true)
     try {
-      updateOrders((previous) => {
-        if (!existing) return [order, ...previous]
-        const current = previous.find((item) => item.id === id)
-        if (!current || current.updated_at !== existing.updated_at || !editableStatuses(current.status).includes(status)) {
-          throw new Error('stale order')
-        }
-        return previous.map((item) => item.id === id ? { ...order, is_paid: current.is_paid } : item)
-      })
+      await writeOrder(existing, { ...order, is_paid: existing?.is_paid })
+      await client.invalidateQueries({ queryKey: ['orders'] })
       void navigate({ to: '/orders' })
     } catch (reason) {
       setError(reason instanceof Error && reason.message === 'stale order'
         ? 'El pedido cambió mientras lo editabas. Volvé a abrirlo para revisar la última versión.'
-        : 'No se pudo guardar el pedido en este navegador.')
+        : 'No se pudo guardar el pedido.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -246,7 +254,7 @@ function OrderForm({ existing, customers }: { existing?: Order; customers: Retur
             </label>
           ) : <p className="mb-3 text-sm text-zinc-400">Se guarda como <strong className="text-amber-300">Pendiente</strong>.</p>}
           {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
-          <button type="submit" className={primaryClass + ' w-full'}>{existing ? 'Guardar pedido' : 'Crear presupuesto'}</button>
+          <button type="submit" disabled={saving} className={primaryClass + ' w-full'}>{existing ? 'Guardar pedido' : 'Crear presupuesto'}</button>
         </aside>
       </form>
     </div>

@@ -1,132 +1,50 @@
 import { useState } from 'react';
-import type { Product, Filament, Supply } from '@/types/domain';
+import { useQueryClient } from '@tanstack/react-query';
+import { useInventory, saveProduct, deleteProduct, saveCategory } from './catalogData';
+import type { Category } from './catalogData';
+import type { Product } from '@/types/domain';
 import { ProductTable } from './ProductTable';
 import { LowStockProductBanner } from './LowStockProductBanner';
 import { ProductModal } from './modals/ProductModal';
 
-const initialProducts: Product[] = [
-  {
-    id: 'prod-1',
-    name: 'Cartel LED Neón Batman 40x30',
-    description: 'Cartel acrílico con silueta Batman e iluminación neón LED flex amarillo.',
-    category_id: 'Carteles Neón',
-    stock_quantity: 4,
-    min_stock_alert: 2,
-    unit_cost: 8500,
-    sale_price: 25500,
-    tags: ['neon', 'batman', 'led', 'dc'],
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'prod-2',
-    name: 'Lámpara Minecraft Bloque LED',
-    description: 'Lámpara velador impresa en PLA transparente con luz LED intercambiable.',
-    category_id: 'Lámparas 3D',
-    stock_quantity: 1, // Stock Bajo (<= 3)
-    min_stock_alert: 3,
-    unit_cost: 3200,
-    sale_price: 9800,
-    tags: ['minecraft', 'lampara', '3d', 'gaming'],
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'prod-3',
-    name: 'Mate 3D Escudo AFA 3 Estrellas',
-    description: 'Mate polímero térmico impreso en PLA con polímero apto consumo.',
-    category_id: 'Mates & Accesorios',
-    stock_quantity: 12,
-    min_stock_alert: 5,
-    unit_cost: 1400,
-    sale_price: 4500,
-    tags: ['mate', 'afa', 'argentina', '3d'],
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-];
-
-// Insumos y filamentos del inventario de muestra
-const mockFilaments: Filament[] = [
-  {
-    id: 'fil-1',
-    brand: 'Grilon3',
-    type: 'PLA',
-    color: 'Negro',
-    cost_per_gram: 18,
-    stock_grams: 850,
-    min_stock_alert: 200,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'fil-2',
-    brand: 'PrintaLot',
-    type: 'PETG',
-    color: 'Transparente',
-    cost_per_gram: 24,
-    stock_grams: 150,
-    min_stock_alert: 200,
-    created_at: new Date().toISOString(),
-  },
-];
-
-const mockSupplies: Supply[] = [
-  {
-    id: 'sup-1',
-    name: 'Fuente de Alimentación 12V 5A',
-    unit_cost: 4500,
-    stock_quantity: 3,
-    unit_of_measure: 'unit',
-    min_stock_alert: 5,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: 'sup-2',
-    name: 'Neón Flex Amarillo 12V (metro)',
-    unit_cost: 1200,
-    stock_quantity: 15,
-    unit_of_measure: 'unit',
-    min_stock_alert: 5,
-    created_at: new Date().toISOString(),
-  },
-];
-
 export const ProductManager = () => {
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const query = useInventory();
+  const client = useQueryClient();
+  const { products = [], categories = [] } = query.data ?? {};
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
-
+  const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [category, setCategory] = useState<Category | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const categories = ['Todos', 'Carteles Neón', 'Lámparas 3D', 'Mates & Accesorios', 'General'];
-
-  // Handlers CRUD
-  const handleSaveProduct = (savedItem: Product) => {
-    setProducts((prev) => {
-      const exists = prev.some((p) => p.id === savedItem.id);
-      if (exists) {
-        return prev.map((p) => (p.id === savedItem.id ? savedItem : p));
-      }
-      return [savedItem, ...prev];
-    });
-  };
-
-  const handleDeleteProduct = (id: string) => {
-    if (confirm('¿Estás seguro de eliminar este producto del catálogo?')) {
-      setProducts((prev) => prev.filter((p) => p.id !== id));
+  async function persist(action: () => Promise<void>) {
+    setError('');
+    setBusy(true);
+    try {
+      await action();
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['inventory-products'] }),
+        client.invalidateQueries({ queryKey: ['public-catalog'] }),
+      ]);
+      return true;
+    } catch {
+      setError('No se pudo guardar. Revisá los datos y volvé a intentar.');
+      return false;
+    } finally {
+      setBusy(false);
     }
-  };
+  }
 
-  const handleAdjustStock = (id: string, delta: number) => {
-    setProducts((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        const newQty = Math.max(0, p.stock_quantity + delta);
-        return { ...p, stock_quantity: newQty };
-      })
-    );
-  };
+  function handleDeleteProduct(id: string) {
+    if (confirm('¿Eliminar este producto del catálogo?')) void persist(() => deleteProduct(id));
+  }
+
+  function handleAdjustStock(id: string, delta: number) {
+    const product = products.find((item) => item.id === id);
+    if (product) void persist(() => saveProduct({ ...product, stock_quantity: Math.max(0, product.stock_quantity + delta) }));
+  }
 
   // Filtrado ultra-rápido por texto y categoría
   const filteredProducts = products.filter((p) => {
@@ -165,10 +83,10 @@ export const ProductManager = () => {
       >
         <div>
           <h1 style={{ fontSize: '32px', fontWeight: 900, margin: '0 0 8px 0', color: '#ffffff' }}>
-            🛍️ Catálogo de Productos
+            Productos
           </h1>
           <p style={{ color: '#a1a1aa', margin: 0, fontSize: '15px' }}>
-            Gestión eficiente de productos terminados en estantería y precios de venta.
+            Administrá los productos y su publicación en el catálogo.
           </p>
         </div>
 
@@ -190,9 +108,31 @@ export const ProductManager = () => {
             boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)',
           }}
         >
-          + Nuevo Producto
+          Nuevo producto
         </button>
       </div>
+
+      {query.isPending && <p role="status">Cargando productos…</p>}
+      {query.isError && <p role="alert">No se pudo cargar el inventario. <button onClick={() => void query.refetch()}>Reintentar</button></p>}
+      {error && <p role="alert" className="mb-4 text-red-300">{error}</p>}
+      <section className="mb-6 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">Categorías</h2>
+          <button className="rounded-lg border border-zinc-700 px-3 py-2" type="button" onClick={() => setCategory({ id: crypto.randomUUID(), name: '', image: null, published: true })}>Nueva categoría</button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {categories.map((item) => <button key={item.id} type="button" className="rounded-lg bg-zinc-800 px-3 py-2" onClick={() => setCategory(item)}>{item.name}{!item.published && ' · Oculta'}</button>)}
+        </div>
+        {category && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (event) => {
+          event.preventDefault();
+          if (await persist(() => saveCategory({ ...category, name: category.name.trim() }))) setCategory(null);
+        }}>
+          <label>Nombre<input required maxLength={100} className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2" value={category.name} onChange={(event) => setCategory({ ...category, name: event.target.value })} /></label>
+          <label>URL de la portada<input type="url" className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2" value={category.image ?? ''} onChange={(event) => setCategory({ ...category, image: event.target.value || null })} /></label>
+          <label><input type="checkbox" checked={category.published} onChange={(event) => setCategory({ ...category, published: event.target.checked })} /> Mostrar en el catálogo</label>
+          <div className="flex gap-3"><button type="button" onClick={() => setCategory(null)}>Cancelar</button><button disabled={busy} className="rounded-lg bg-violet-600 px-3 py-2">Guardar categoría</button></div>
+        </form>}
+      </section>
 
       {/* Banner de Stock Crítico en Estantería */}
       <LowStockProductBanner lowStockCount={lowStockCount} />
@@ -223,11 +163,8 @@ export const ProductManager = () => {
             cursor: 'pointer',
           }}
         >
-          {categories.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat === 'Todos' ? 'Todas las Categorías' : cat}
-            </option>
-          ))}
+          <option value="Todos">Todas las categorías</option>
+          {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
 
         {/* Buscador Rápido por Nombre o Tag */}
@@ -254,9 +191,9 @@ export const ProductManager = () => {
 
       {/* Tabla de Productos */}
       <ProductTable
-        products={filteredProducts}
+        products={filteredProducts.map((product) => ({ ...product, category_id: categories.find(({ id }) => id === product.category_id)?.name ?? 'Sin categoría' }))}
         onEdit={(p) => {
-          setEditingProduct(p);
+          setEditingProduct(products.find(({ id }) => id === p.id) ?? null);
           setIsModalOpen(true);
         }}
         onDelete={handleDeleteProduct}
@@ -270,10 +207,9 @@ export const ProductManager = () => {
           setIsModalOpen(false);
           setEditingProduct(null);
         }}
-        onSave={handleSaveProduct}
+        onSave={(product) => persist(() => saveProduct(product))}
+        categories={categories}
         editingProduct={editingProduct}
-        availableFilaments={mockFilaments}
-        availableSupplies={mockSupplies}
       />
     </div>
   );

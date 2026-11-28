@@ -1,35 +1,28 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { demoMode } from '@/lib/demoMode';
 import { Link } from '@tanstack/react-router';
 import type { Order, OrderStatus } from '@/types/domain';
 import { OrderTable } from './OrderTable';
 import { OrderDetails } from './OrderDetails';
 import { editableStatuses, orderStatusLabels } from './orderStatus';
-import { ordersStorageKey, readOrders, updateOrders } from './localOrders';
+import { useOrders, writeOrder } from './orderRepository';
 
 export const OrderManager = () => {
-  const [orders, setOrders] = useState<Order[]>(() => {
-    try { return readOrders(); } catch { return []; }
-  });
+  const query = useOrders();
+  const orders = query.data ?? [];
+  const client = useQueryClient();
   const [storageError, setStorageError] = useState(false);
 
-  useEffect(() => {
-    function refreshOrders(event: StorageEvent) {
-      if (event.key !== ordersStorageKey && event.key !== null) return;
-      try { setOrders(readOrders()); } catch { setStorageError(true); }
-    }
-    window.addEventListener('storage', refreshOrders);
-    return () => window.removeEventListener('storage', refreshOrders);
-  }, []);
-
-  function saveOrders(update: (previous: Order[]) => Order[]) {
+  async function saveOrder(previous: Order, next?: Order) {
+    setStorageError(false);
     try {
-      setOrders(updateOrders(update));
-      setStorageError(false);
-      return true;
+      await writeOrder(previous, next && { ...next, updated_at: new Date().toISOString() });
     } catch {
       setStorageError(true);
-      return false;
+    } finally {
+      await client.invalidateQueries({ queryKey: ['orders'] });
     }
   }
   const [searchTerm, setSearchTerm] = useState('');
@@ -40,15 +33,14 @@ export const OrderManager = () => {
 
   const handleDeleteOrder = (id: string) => {
     if (confirm('¿Estás seguro de eliminar esta venta / presupuesto?')) {
-      saveOrders((prev) => prev.filter((o) => o.id !== id));
+      const order = orders.find((item) => item.id === id);
+      if (order) void saveOrder(order);
     }
   };
 
   const handleChangeStatus = (id: string, newStatus: OrderStatus) => {
-    return saveOrders((prev) =>
-      prev.map((o) => o.id === id && editableStatuses(o.status).includes(newStatus)
-        ? { ...o, status: newStatus, updated_at: new Date().toISOString() } : o)
-    );
+    const order = orders.find((item) => item.id === id);
+    if (order && editableStatuses(order.status).includes(newStatus)) void saveOrder(order, { ...order, status: newStatus });
   };
 
   // Filtrado por buscador y estado
@@ -72,9 +64,8 @@ export const OrderManager = () => {
     .reduce((total, order) => total + order.total_price, 0);
 
   function togglePaid(id: string) {
-    saveOrders((previous) => previous.map((order) =>
-      order.id === id ? { ...order, is_paid: !order.is_paid, updated_at: new Date().toISOString() } : order,
-    ));
+    const order = orders.find((item) => item.id === id);
+    if (order) void saveOrder(order, { ...order, is_paid: !order.is_paid });
   }
 
   return (
@@ -103,7 +94,7 @@ export const OrderManager = () => {
             Pedidos y presupuestos
           </h1>
           <p style={{ color: '#a1a1aa', margin: 0, fontSize: '15px' }}>
-            Los cambios se guardan en este navegador.
+            {demoMode ? 'Demo. Los cambios se guardan en este navegador.' : 'Revisá las solicitudes del catálogo y los presupuestos del panel.'}
           </p>
         </div>
 
@@ -112,7 +103,9 @@ export const OrderManager = () => {
         </Link>
       </div>
 
-      {storageError && <p role="alert" className="mb-4 text-red-300">No se pudo acceder al guardado del navegador.</p>}
+      {query.isPending && <p role="status">Cargando pedidos…</p>}
+      {query.isError && <p role="alert">No se pudieron cargar los pedidos. <button onClick={() => void query.refetch()}>Reintentar</button></p>}
+      {storageError && <p role="alert" className="mb-4 text-red-300">El cambio no se guardó. Revisá el pedido e intentá de nuevo.</p>}
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         {[

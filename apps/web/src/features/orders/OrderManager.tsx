@@ -1,83 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Order, OrderStatus, Product, Filament, Supply } from '@/types/domain';
 import { OrderTable } from './OrderTable';
 import { OrderModal } from './modals/OrderModal';
-
-const initialOrders: Order[] = [
-  {
-    id: 'ord-1',
-    customer_name: 'Carlos Giménez',
-    customer_phone: '11 4589 1234',
-    customer_notes: 'Seña del 50% recibida por transferencia bancaria.',
-    status: 'CONFIRMED',
-    total_cost: 15000,
-    total_price: 45000,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    items: [
-      {
-        id: 'oi-1',
-        order_id: 'ord-1',
-        product_id: 'prod-1',
-        item_name: 'Cartel LED Neón Batman 40x30',
-        quantity: 1,
-        unit_cost: 8500,
-        unit_sale_price: 25500,
-      },
-      {
-        id: 'oi-2',
-        order_id: 'ord-1',
-        item_name: 'Soporte de Pared Custom para Cartel',
-        quantity: 2,
-        unit_cost: 3250,
-        unit_sale_price: 9750,
-      },
-    ],
-  },
-  {
-    id: 'ord-2',
-    customer_name: 'Estudio Creativo Alpha',
-    customer_phone: '11 9876 5432',
-    customer_notes: 'Presupuesto enviado por WhatsApp. Esperando aprobación de diseño.',
-    status: 'BUDGETED',
-    total_cost: 38000,
-    total_price: 120000,
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 86400000).toISOString(),
-    items: [
-      {
-        id: 'oi-3',
-        order_id: 'ord-2',
-        item_name: 'Isologo 3D Neón RGB 80x50',
-        quantity: 1,
-        unit_cost: 38000,
-        unit_sale_price: 120000,
-      },
-    ],
-  },
-  {
-    id: 'ord-3',
-    customer_name: 'María Fernández',
-    customer_phone: '11 2233 4455',
-    customer_notes: 'Pagado en efectivo al retirar en taller.',
-    status: 'PAID',
-    total_cost: 3200,
-    total_price: 9800,
-    created_at: new Date(Date.now() - 172800000).toISOString(),
-    updated_at: new Date(Date.now() - 172800000).toISOString(),
-    items: [
-      {
-        id: 'oi-4',
-        order_id: 'ord-3',
-        product_id: 'prod-2',
-        item_name: 'Lámpara Minecraft Bloque LED',
-        quantity: 1,
-        unit_cost: 3200,
-        unit_sale_price: 9800,
-      },
-    ],
-  },
-];
+import { demoMode } from '@/lib/demoMode';
+import { editableStatuses, orderStatusLabels } from './orderStatus';
+import { ordersStorageKey, readOrders, updateOrders } from './localOrders';
 
 const mockProducts: Product[] = [
   {
@@ -134,7 +61,30 @@ const mockSupplies: Supply[] = [
 ];
 
 export const OrderManager = () => {
-  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const [orders, setOrders] = useState<Order[]>(() => {
+    try { return readOrders(); } catch { return []; }
+  });
+  const [storageError, setStorageError] = useState(false);
+
+  useEffect(() => {
+    function refreshOrders(event: StorageEvent) {
+      if (event.key !== ordersStorageKey && event.key !== null) return;
+      try { setOrders(readOrders()); } catch { setStorageError(true); }
+    }
+    window.addEventListener('storage', refreshOrders);
+    return () => window.removeEventListener('storage', refreshOrders);
+  }, []);
+
+  function saveOrders(update: (previous: Order[]) => Order[]) {
+    try {
+      setOrders(updateOrders(update));
+      setStorageError(false);
+      return true;
+    } catch {
+      setStorageError(true);
+      return false;
+    }
+  }
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('Todos');
 
@@ -143,24 +93,30 @@ export const OrderManager = () => {
 
   // Handlers CRUD
   const handleSaveOrder = (savedItem: Order) => {
-    setOrders((prev) => {
+    const saved = saveOrders((prev) => {
       const exists = prev.some((o) => o.id === savedItem.id);
       if (exists) {
         return prev.map((o) => (o.id === savedItem.id ? savedItem : o));
       }
       return [savedItem, ...prev];
     });
+    if (saved && !editingOrder) {
+      setSearchTerm('');
+      setSelectedStatus('Todos');
+    }
+    return saved;
   };
 
   const handleDeleteOrder = (id: string) => {
     if (confirm('¿Estás seguro de eliminar esta venta / presupuesto?')) {
-      setOrders((prev) => prev.filter((o) => o.id !== id));
+      saveOrders((prev) => prev.filter((o) => o.id !== id));
     }
   };
 
   const handleChangeStatus = (id: string, newStatus: OrderStatus) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: newStatus, updated_at: new Date().toISOString() } : o))
+    saveOrders((prev) =>
+      prev.map((o) => o.id === id && editableStatuses(o.status).includes(newStatus)
+        ? { ...o, status: newStatus, updated_at: new Date().toISOString() } : o)
     );
   };
 
@@ -182,7 +138,7 @@ export const OrderManager = () => {
     .reduce((acc, o) => acc + o.total_price, 0);
 
   const activeOrdersCount = orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PENDING').length;
-  const budgetedCount = orders.filter((o) => o.status === 'BUDGETED').length;
+  const unconfirmedCount = orders.filter((o) => o.status === 'UNCONFIRMED').length;
 
   return (
     <div
@@ -207,10 +163,10 @@ export const OrderManager = () => {
       >
         <div>
           <h1 style={{ fontSize: '32px', fontWeight: 900, margin: '0 0 8px 0', color: '#ffffff' }}>
-            📋 Ventas / Pedidos & Presupuestos
+            Pedidos y presupuestos
           </h1>
           <p style={{ color: '#a1a1aa', margin: 0, fontSize: '15px' }}>
-            Gestión comercial, cotización de nuevas piezas a medida y matriz de estados.
+            Los cambios se guardan en este navegador.
           </p>
         </div>
 
@@ -232,12 +188,14 @@ export const OrderManager = () => {
             boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)',
           }}
         >
-          + Nuevo Pedido / Cotización
+          Nuevo presupuesto
         </button>
       </div>
 
+      {storageError && <p role="alert" className="mb-4 text-red-300">No se pudo acceder al guardado del navegador.</p>}
+
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px', marginBottom: '24px' }}>
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
         <div style={kpiCardStyle}>
           <span style={kpiLabelStyle}>Total Ventas (Confirmadas/Pagadas)</span>
           <strong style={{ fontSize: '24px', fontWeight: 900, color: '#4ade80' }}>
@@ -253,9 +211,9 @@ export const OrderManager = () => {
         </div>
 
         <div style={kpiCardStyle}>
-          <span style={kpiLabelStyle}>Presupuestos Pendientes</span>
+          <span style={kpiLabelStyle}>Pedidos sin confirmar</span>
           <strong style={{ fontSize: '24px', fontWeight: 900, color: '#60a5fa' }}>
-            {budgetedCount} cotización(es)
+            {unconfirmedCount} pedido(s)
           </strong>
         </div>
       </div>
@@ -287,11 +245,9 @@ export const OrderManager = () => {
           }}
         >
           <option value="Todos">Todos los Estados</option>
-          <option value="BUDGETED">Presupuestado</option>
-          <option value="PENDING">Pendiente</option>
-          <option value="CONFIRMED">Confirmado</option>
-          <option value="PAID">Pagado</option>
-          <option value="CANCELLED">Cancelado</option>
+          {Object.entries(orderStatusLabels).map(([status, label]) => (
+            <option key={status} value={status}>{label}</option>
+          ))}
         </select>
 
         {/* Buscador Rápido por Nombre o Ítem */}
@@ -336,9 +292,9 @@ export const OrderManager = () => {
         }}
         onSave={handleSaveOrder}
         editingOrder={editingOrder}
-        availableProducts={mockProducts}
-        availableFilaments={mockFilaments}
-        availableSupplies={mockSupplies}
+        availableProducts={demoMode ? mockProducts : []}
+        availableFilaments={demoMode ? mockFilaments : []}
+        availableSupplies={demoMode ? mockSupplies : []}
       />
     </div>
   );

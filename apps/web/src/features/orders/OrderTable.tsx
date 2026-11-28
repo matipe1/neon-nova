@@ -130,10 +130,11 @@ export const OrderTable = ({
                 </td>
                 <td style={tdStyle}>
                   <span style={{ color: '#4ade80', fontWeight: 800, fontSize: '15px' }}>
-                    ${item.total_price.toLocaleString('es-AR')}
+                    {item.source === 'CATALOG' && item.total_price === 0 ? 'A cotizar' : '$' + item.total_price.toLocaleString('es-AR')}
                   </span>
                 </td>
                 <td style={tdStyle}>
+                  {item.source === 'CATALOG' && <span className="mb-1 block text-xs text-zinc-400">Catálogo web</span>}
                   <BadgeStatus
                     status={item.status}
                     size="sm"

@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
+import { editableStatuses, orderStatusLabels } from '../orderStatus';
 import type { Order, OrderItem, OrderStatus, Product, Filament, Supply } from '@/types/domain';
 
 interface OrderModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (order: Order) => void;
+  onSave: (order: Order) => boolean;
   editingOrder?: Order | null;
   availableProducts?: Product[];
   availableFilaments?: Filament[];
@@ -21,8 +22,9 @@ export const OrderModal = ({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
-  const [status, setStatus] = useState<OrderStatus>('BUDGETED');
+  const [status, setStatus] = useState<OrderStatus>('PENDING');
   const [items, setItems] = useState<OrderItem[]>([]);
+  const [formError, setFormError] = useState('');
 
   // --- Estado del Drawer de Calculadora Embebida para Nuevas Piezas ---
   const [isCalcDrawerOpen, setIsCalcDrawerOpen] = useState(false);
@@ -38,6 +40,8 @@ export const OrderModal = ({
   const [calcProfitMultiplier, setCalcProfitMultiplier] = useState<number>(3);
 
   useEffect(() => {
+    setFormError('');
+    setIsCalcDrawerOpen(false);
     if (editingOrder) {
       setCustomerName(editingOrder.customer_name);
       setCustomerPhone(editingOrder.customer_phone || '');
@@ -48,7 +52,7 @@ export const OrderModal = ({
       setCustomerName('');
       setCustomerPhone('');
       setCustomerNotes('');
-      setStatus('BUDGETED');
+      setStatus('PENDING');
       setItems([]);
     }
   }, [editingOrder, isOpen]);
@@ -62,7 +66,7 @@ export const OrderModal = ({
       id: crypto.randomUUID(),
       order_id: editingOrder ? editingOrder.id : '',
       product_id: defaultProduct?.id || '',
-      item_name: defaultProduct ? defaultProduct.name : 'Producto Genérico',
+      item_name: defaultProduct?.name ?? '',
       quantity: 1,
       unit_cost: defaultProduct ? defaultProduct.unit_cost : 0,
       unit_sale_price: defaultProduct ? defaultProduct.sale_price : 0,
@@ -86,7 +90,7 @@ export const OrderModal = ({
     );
   };
 
-  const handleUpdateItemField = (index: number, field: keyof OrderItem, value: any) => {
+  const handleUpdateItemField = <Field extends keyof OrderItem>(index: number, field: Field, value: OrderItem[Field]) => {
     setItems((prev) =>
       prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
     );
@@ -136,23 +140,34 @@ export const OrderModal = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerName.trim()) return;
+    if (!customerName.trim()) {
+      setFormError('Ingresá el nombre del cliente.');
+      return;
+    }
+    if (!items.length || items.some((item) => !item.item_name.trim() || !Number.isSafeInteger(item.quantity)
+      || item.quantity < 1 || !Number.isFinite(item.unit_cost) || item.unit_cost < 0
+      || !Number.isFinite(item.unit_sale_price) || item.unit_sale_price < 0)) {
+      setFormError('Agregá al menos un ítem con nombre, cantidad y precios válidos.');
+      return;
+    }
 
+    const id = editingOrder?.id ?? crypto.randomUUID();
     const orderToSave: Order = {
-      id: editingOrder ? editingOrder.id : crypto.randomUUID(),
+      id,
+      source: editingOrder?.source ?? 'PANEL',
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
       customer_notes: customerNotes.trim(),
-      status,
+      status: editingOrder ? status : 'PENDING',
       total_cost: totalCost,
       total_price: totalPrice,
       created_at: editingOrder ? editingOrder.created_at : new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      items,
+      items: items.map((item) => ({ ...item, order_id: id, item_name: item.item_name.trim() })),
     };
 
-    onSave(orderToSave);
-    onClose();
+    if (onSave(orderToSave)) onClose();
+    else setFormError('No se pudo guardar el presupuesto en este navegador.');
   };
 
   return (
@@ -161,7 +176,7 @@ export const OrderModal = ({
         {/* Header Principal */}
         <div style={{ marginBottom: '24px' }}>
           <h2 style={{ fontSize: '24px', fontWeight: 900, margin: '0 0 4px 0', color: '#ffffff' }}>
-            {editingOrder ? 'Editar Presupuesto / Pedido' : 'Nuevo Presupuesto / Pedido'}
+            {editingOrder ? 'Editar pedido' : 'Nuevo presupuesto'}
           </h2>
           <p style={{ color: '#a1a1aa', margin: 0, fontSize: '14px' }}>
             Registro de venta, cotización a medida y seguimiento de estados.
@@ -175,9 +190,10 @@ export const OrderModal = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px' }}>
               <div>
-                <label style={labelStyle}>NOMBRE DEL CLIENTE *</label>
+                <label htmlFor="order-customer" style={labelStyle}>Nombre del cliente *</label>
                 <input
                   type="text"
+                  id="order-customer"
                   placeholder="Ej: Juan Pérez"
                   required
                   value={customerName}
@@ -187,9 +203,10 @@ export const OrderModal = ({
               </div>
 
               <div>
-                <label style={labelStyle}>TELÉFONO / WHATSAPP</label>
+                <label htmlFor="order-phone" style={labelStyle}>Teléfono / WhatsApp</label>
                 <input
                   type="text"
+                  id="order-phone"
                   placeholder="Ej: 11 2345 6789"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
@@ -198,24 +215,25 @@ export const OrderModal = ({
               </div>
 
               <div>
-                <label style={labelStyle}>ESTADO PEDIDO *</label>
+                <label htmlFor="order-status" style={labelStyle}>Estado</label>
                 <select
+                  id="order-status"
+                  disabled={!editingOrder}
                   value={status}
                   onChange={(e) => setStatus(e.target.value as OrderStatus)}
                   style={inputStyle}
                 >
-                  <option value="BUDGETED">Presupuestado</option>
-                  <option value="PENDING">Pendiente</option>
-                  <option value="CONFIRMED">Confirmado</option>
-                  <option value="PAID">Pagado</option>
-                  <option value="CANCELLED">Cancelado</option>
+                  {(editingOrder ? editableStatuses(editingOrder.status) : ['PENDING' as const]).map((option) => (
+                    <option key={option} value={option}>{orderStatusLabels[option]}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
             <div style={{ marginTop: '12px' }}>
-              <label style={labelStyle}>NOTAS ADICIONALES (OPCIONAL)</label>
+              <label htmlFor="order-notes" style={labelStyle}>Descripción o notas (opcional)</label>
               <textarea
+                id="order-notes"
                 placeholder="Detalles de entrega, lugar de envío, seña acordada..."
                 value={customerNotes}
                 onChange={(e) => setCustomerNotes(e.target.value)}
@@ -235,7 +253,7 @@ export const OrderModal = ({
                   onClick={handleAddCatalogProduct}
                   style={btnSecondaryActionStyle}
                 >
-                  + Del Catálogo
+                  {availableProducts.length ? '+ Del catálogo' : '+ Agregar ítem'}
                 </button>
                 <button
                   type="button"
@@ -291,7 +309,8 @@ export const OrderModal = ({
                     ) : (
                       <input
                         type="text"
-                        placeholder="Nombre ítem a medida"
+                        placeholder="Nombre del ítem"
+                        aria-label="Nombre del ítem"
                         value={item.item_name}
                         onChange={(e) => handleUpdateItemField(idx, 'item_name', e.target.value)}
                         style={{ ...inputStyle, padding: '8px', fontSize: '13px', fontWeight: 700 }}
@@ -303,6 +322,8 @@ export const OrderModal = ({
                       <input
                         type="number"
                         min="1"
+                        step="1"
+                        aria-label="Cantidad"
                         value={item.quantity || 1}
                         onChange={(e) =>
                           handleUpdateItemField(idx, 'quantity', parseFloat(e.target.value) || 1)
@@ -315,6 +336,9 @@ export const OrderModal = ({
                       <label style={{ ...labelStyle, fontSize: '9px' }}>COSTO U.</label>
                       <input
                         type="number"
+                        min="0"
+                        step="any"
+                        aria-label="Costo unitario"
                         value={item.unit_cost || 0}
                         onChange={(e) =>
                           handleUpdateItemField(idx, 'unit_cost', parseFloat(e.target.value) || 0)
@@ -327,6 +351,9 @@ export const OrderModal = ({
                       <label style={{ ...labelStyle, fontSize: '9px' }}>PRECIO U.</label>
                       <input
                         type="number"
+                        min="0"
+                        step="any"
+                        aria-label="Precio unitario"
                         value={item.unit_sale_price || 0}
                         onChange={(e) =>
                           handleUpdateItemField(idx, 'unit_sale_price', parseFloat(e.target.value) || 0)
@@ -382,6 +409,7 @@ export const OrderModal = ({
             <button type="button" onClick={onClose} style={btnCancelStyle}>
               Cancelar
             </button>
+            {formError && <p role="alert" className="mr-auto text-sm text-red-300">{formError}</p>}
             <button type="submit" style={btnCreateOrderStyle}>
               {editingOrder ? 'Guardar pedido' : 'Crear pedido'}
             </button>

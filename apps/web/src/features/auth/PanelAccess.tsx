@@ -5,9 +5,8 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import logo from '../storefront/logo.png'
+import { demoMode } from '@/lib/demoMode'
 
-const demoMode = import.meta.env.DEV && import.meta.env.MODE === 'demo'
-  && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
 const demoSessionKey = 'neonnova.demo-panel-session'
 
 export function PanelAccess({ children }: { children: ReactNode }) {
@@ -92,10 +91,10 @@ export function PanelAccess({ children }: { children: ReactNode }) {
             Cerrar sesión
           </button>
         </div>
-        {demoSession && path !== '/panel' && path !== '/calculator' ? (
+        {demoSession && !['/panel', '/calculator', '/orders'].includes(path) ? (
           <main className="mx-auto max-w-lg p-8 text-zinc-100">
             <h1 className="text-xl font-bold">Área de prueba</h1>
-            <p className="my-3">Esta cuenta permite recorrer el panel inicial y usar la calculadora.</p>
+            <p className="my-3">Esta cuenta permite probar el panel, la calculadora y los pedidos.</p>
             <Link className="underline underline-offset-4" to="/calculator">Abrir calculadora</Link>
           </main>
         ) : children}

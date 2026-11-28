@@ -1,4 +1,4 @@
-export type OrderStatus = 'BUDGETED' | 'PENDING' | 'CONFIRMED' | 'PAID' | 'CANCELLED';
+export type OrderStatus = 'UNCONFIRMED' | 'COMPLETED' | 'REJECTED' | 'BUDGETED' | 'PENDING' | 'CONFIRMED' | 'PAID' | 'CANCELLED';
 
 export interface PrintComponent {
   id?: string;
@@ -70,6 +70,7 @@ export interface OrderItem {
 }
 
 export interface Order {
+    source?: 'CATALOG' | 'PANEL';
   id: string;
   customer_name: string;
   customer_phone: string;

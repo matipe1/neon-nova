@@ -1,0 +1,77 @@
+import type { Order } from '@/types/domain'
+
+export const demoOrders: Order[] = [
+  {
+    id: 'ord-1',
+    customer_name: 'Carlos Giménez',
+    customer_phone: '11 4589 1234',
+    customer_notes: 'Seña del 50% recibida por transferencia bancaria.',
+    status: 'CONFIRMED',
+    total_cost: 15000,
+    total_price: 45000,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    items: [
+      {
+        id: 'oi-1',
+        order_id: 'ord-1',
+        product_id: 'prod-1',
+        item_name: 'Cartel LED Neón Batman 40x30',
+        quantity: 1,
+        unit_cost: 8500,
+        unit_sale_price: 25500,
+      },
+      {
+        id: 'oi-2',
+        order_id: 'ord-1',
+        item_name: 'Soporte de Pared Custom para Cartel',
+        quantity: 2,
+        unit_cost: 3250,
+        unit_sale_price: 9750,
+      },
+    ],
+  },
+  {
+    id: 'ord-2',
+    customer_name: 'Estudio Creativo Alpha',
+    customer_phone: '11 9876 5432',
+    customer_notes: 'Presupuesto enviado por WhatsApp. Esperando aprobación de diseño.',
+    status: 'BUDGETED',
+    total_cost: 38000,
+    total_price: 120000,
+    created_at: new Date(Date.now() - 86400000).toISOString(),
+    updated_at: new Date(Date.now() - 86400000).toISOString(),
+    items: [
+      {
+        id: 'oi-3',
+        order_id: 'ord-2',
+        item_name: 'Isologo 3D Neón RGB 80x50',
+        quantity: 1,
+        unit_cost: 38000,
+        unit_sale_price: 120000,
+      },
+    ],
+  },
+  {
+    id: 'ord-3',
+    customer_name: 'María Fernández',
+    customer_phone: '11 2233 4455',
+    customer_notes: 'Pagado en efectivo al retirar en taller.',
+    status: 'PAID',
+    total_cost: 3200,
+    total_price: 9800,
+    created_at: new Date(Date.now() - 172800000).toISOString(),
+    updated_at: new Date(Date.now() - 172800000).toISOString(),
+    items: [
+      {
+        id: 'oi-4',
+        order_id: 'ord-3',
+        product_id: 'prod-2',
+        item_name: 'Lámpara Minecraft Bloque LED',
+        quantity: 1,
+        unit_cost: 3200,
+        unit_sale_price: 9800,
+      },
+    ],
+  },
+];

@@ -1,9 +1,12 @@
-import { CircleCheck, Eye, Trash2 } from 'lucide-react';
+import { hasPendingCost } from './orderCosts';
+import { CircleCheck } from 'lucide-react';
 import type { Order, OrderStatus } from '@/types/domain';
+import { PanelTable, RecordAction, RecordIdentity, tableCellStyle as tdStyle, tableRowStyle, tableActionClass as actionClass } from '@/components/ui/PanelTable';
 import BadgeStatus from '@/components/ui/BadgeStatus';
 
 interface OrderTableProps {
   orders: Order[];
+  identity: (order: Order) => { name: string; phone: string };
   onView: (order: Order) => void;
   onDelete: (id: string) => void;
   onTogglePaid: (id: string) => void;
@@ -12,65 +15,15 @@ interface OrderTableProps {
 
 export const OrderTable = ({
   orders,
+  identity,
   onView,
   onDelete,
   onTogglePaid,
   onChangeStatus,
 }: OrderTableProps) => {
-  if (orders.length === 0) {
-    return (
-      <div
-        style={{
-          padding: '40px',
-          textAlign: 'center',
-          backgroundColor: '#18181b',
-          borderRadius: '12px',
-          border: '1px solid #27272a',
-          color: '#a1a1aa',
-        }}
-      >
-        No hay ventas o presupuestos registrados.
-      </div>
-    );
-  }
-
   return (
-    <div
-      style={{
-        overflowX: 'auto',
-        backgroundColor: '#18181b',
-        borderRadius: '12px',
-        border: '1px solid #27272a',
-      }}
-    >
-      <table
-        style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          textAlign: 'left',
-          fontSize: '14px',
-        }}
-      >
-        <thead>
-          <tr
-            style={{
-              borderBottom: '1px solid #27272a',
-              backgroundColor: '#09090b',
-              color: '#a1a1aa',
-              fontSize: '12px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            <th style={thStyle}>Cliente</th>
-            <th style={thStyle}>Ítems del Pedido</th>
-            <th style={thStyle}>Total</th>
-            <th style={thStyle}>Estado</th>
-            <th style={thStyle}>Fecha</th>
-            <th style={{ ...thStyle, textAlign: 'right' }}>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
+    <PanelTable headings={['Cliente', 'Ítems del Pedido', 'Total', 'Estado', 'Fecha', 'Acciones']}
+      empty={orders.length ? undefined : 'No hay ventas o presupuestos registrados.'}>
           {orders.map((item) => {
             const itemsSummary = item.items
               ? item.items.map((i) => `${i.quantity}x ${i.item_name}`).join(', ')
@@ -80,16 +33,10 @@ export const OrderTable = ({
             return (
               <tr
                 key={item.id}
-                style={{
-                  borderBottom: '1px solid #27272a',
-                  transition: 'background-color 0.15s ease',
-                }}
+                style={tableRowStyle}
               >
                 <td style={tdStyle}>
-                  <strong className="block text-[15px] text-white">{item.customer_name}</strong>
-                  <span className="mt-0.5 block whitespace-nowrap text-sm text-zinc-400">
-                    {item.customer_phone || 'Sin teléfono'}
-                  </span>
+                  <RecordIdentity {...identity(item)} />
                 </td>
                 <td style={tdStyle}>
                   <span
@@ -111,6 +58,7 @@ export const OrderTable = ({
                   <span className={needsQuote ? 'whitespace-nowrap text-zinc-400' : 'whitespace-nowrap text-[15px] font-bold text-green-400 tabular-nums'}>
                     {needsQuote ? 'A cotizar' : '$' + item.total_price.toLocaleString('es-AR')}
                   </span>
+                  {hasPendingCost(item.items ?? []) && <span className="mt-1 block whitespace-nowrap text-xs font-medium text-amber-300">Costo pendiente</span>}
                 </td>
                 <td style={tdStyle}>
                   <BadgeStatus
@@ -136,45 +84,15 @@ export const OrderTable = ({
                     >
                       <CircleCheck size={17} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onView(item)}
-                      aria-label="Ver detalle"
-                      title="Ver detalle"
-                      className={actionClass + ' border-zinc-700 text-zinc-200 hover:bg-zinc-800'}
-                    >
-                      <Eye size={17} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(item.id)}
-                      aria-label="Eliminar"
-                      title="Eliminar"
-                      className={actionClass + ' border-red-900/70 text-red-300 hover:bg-red-950/60'}
-                    >
-                      <Trash2 size={17} aria-hidden="true" />
-                    </button>
+                    <RecordAction action="view" label="Ver detalle" onClick={() => onView(item)} />
+                    <RecordAction action="remove" label="Eliminar" onClick={() => onDelete(item.id)} />
                   </div>
                 </td>
               </tr>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+    </PanelTable>
   );
 };
-
-const thStyle: React.CSSProperties = {
-  padding: '12px 16px',
-  fontWeight: 600,
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: '14px 16px',
-  color: '#e4e4e7',
-};
-
-const actionClass = 'grid size-9 shrink-0 place-items-center rounded-md border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400';
 
 export default OrderTable;

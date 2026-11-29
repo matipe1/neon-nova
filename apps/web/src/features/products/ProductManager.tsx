@@ -1,23 +1,30 @@
+import { RecordAction } from '@/components/ui/PanelTable';
+import { ConfirmDialog, panelPrimary, panelSecondary } from '@/components/ui/PanelDialog';
+import { PanelFilterSelect, PanelSearch } from '@/components/ui/PanelFilters';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useInventory, saveProduct, deleteProduct, saveCategory } from './catalogData';
+import { useInventory, saveProduct, setProductArchived, saveCategory, deleteCategory } from './catalogData';
 import type { Category } from './catalogData';
 import type { Product } from '@/types/domain';
 import { ProductTable } from './ProductTable';
 import { LowStockProductBanner } from './LowStockProductBanner';
-import { ProductModal } from './modals/ProductModal';
+import { Link, useNavigate } from '@tanstack/react-router';
 
 export const ProductManager = () => {
   const query = useInventory();
+  const navigate = useNavigate();
   const client = useQueryClient();
   const { products = [], categories = [] } = query.data ?? {};
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
   const [error, setError] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState<Product | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [busy, setBusy] = useState(false);
+  const savedCategory = categories.find(({ id }) => id === category?.id);
+  const categoryField = 'mt-1.5 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400';
 
   async function persist(action: () => Promise<void>) {
     setError('');
@@ -37,13 +44,9 @@ export const ProductManager = () => {
     }
   }
 
-  function handleDeleteProduct(id: string) {
-    if (confirm('¿Eliminar este producto del catálogo?')) void persist(() => deleteProduct(id));
-  }
-
   function handleAdjustStock(id: string, delta: number) {
     const product = products.find((item) => item.id === id);
-    if (product) void persist(() => saveProduct({ ...product, stock_quantity: Math.max(0, product.stock_quantity + delta) }));
+    if (product) void persist(() => saveProduct({ ...product, stock_quantity: Math.max(0, product.stock_quantity + delta) }, product));
   }
 
   // Filtrado ultra-rápido por texto y categoría
@@ -55,162 +58,115 @@ export const ProductManager = () => {
     const matchesCategory =
       selectedCategory === 'Todos' || p.category_id === selectedCategory;
 
-    return matchesSearch && matchesCategory;
+    return matchesSearch && matchesCategory && Boolean(p.archived_at) === showArchived;
   });
 
-  const lowStockCount = products.filter((p) => p.stock_quantity <= p.min_stock_alert).length;
+  const lowStockCount = products.filter((p) => !p.archived_at && p.stock_quantity <= p.min_stock_alert).length;
 
   return (
-    <div
-      style={{
-        width: '100%',
-        padding: '32px 40px',
-        boxSizing: 'border-box',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        color: '#f4f4f5',
-      }}
-    >
-      {/* Header Principal */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: '24px',
-          flexWrap: 'wrap',
-          gap: '16px',
-        }}
-      >
+    <div className="w-full px-4 py-8 text-zinc-100 sm:px-10">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 style={{ fontSize: '32px', fontWeight: 900, margin: '0 0 8px 0', color: '#ffffff' }}>
-            Productos
-          </h1>
-          <p style={{ color: '#a1a1aa', margin: 0, fontSize: '15px' }}>
-            Administrá los productos y su publicación en el catálogo.
-          </p>
+          <h1 className="mb-2 text-[32px] font-black text-white">Productos</h1>
+          <p className="text-[15px] text-zinc-400">Administrá los productos y su publicación en el catálogo.</p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setEditingProduct(null);
-            setIsModalOpen(true);
-          }}
-          style={{
-            backgroundColor: '#a855f7',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '10px',
-            padding: '12px 20px',
-            fontSize: '14px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            boxShadow: '0 4px 12px rgba(168, 85, 247, 0.3)',
-          }}
-        >
-          Nuevo producto
-        </button>
+        <Link to="/inventory/products/new" className={panelPrimary}>Nuevo producto</Link>
       </div>
 
       {query.isPending && <p role="status">Cargando productos…</p>}
       {query.isError && <p role="alert">No se pudo cargar el inventario. <button onClick={() => void query.refetch()}>Reintentar</button></p>}
-      {error && <p role="alert" className="mb-4 text-red-300">{error}</p>}
+      {error && !archiveTarget && !categoryToDelete && <p role="alert" className="mb-4 text-red-300">{error}</p>}
       <section className="mb-6 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Categorías</h2>
-          <button className="rounded-lg border border-zinc-700 px-3 py-2" type="button" onClick={() => setCategory({ id: crypto.randomUUID(), name: '', image: null, published: true })}>Nueva categoría</button>
+          <button className={panelSecondary} type="button" onClick={() => setCategory({ id: crypto.randomUUID(), name: '', image: null, published: true })}>Nueva categoría</button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          {categories.map((item) => <button key={item.id} type="button" className="rounded-lg bg-zinc-800 px-3 py-2" onClick={() => setCategory(item)}>{item.name}{!item.published && ' · Oculta'}</button>)}
+          {categories.map((item) => (
+            <button key={item.id} type="button" aria-pressed={category?.id === item.id}
+              className={panelSecondary + ' aria-pressed:border-violet-500 aria-pressed:bg-violet-950 aria-pressed:text-violet-200 aria-pressed:hover:bg-violet-900'}
+              onClick={() => { setError(''); setCategory(item); }}>
+              {item.name}{!item.published && ' · Oculta'}
+            </button>
+          ))}
         </div>
-        {category && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async (event) => {
+        {category && <form className="mt-4 border-t border-zinc-800 pt-4" onSubmit={async (event) => {
           event.preventDefault();
           if (await persist(() => saveCategory({ ...category, name: category.name.trim() }))) setCategory(null);
         }}>
-          <label>Nombre<input required maxLength={100} className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2" value={category.name} onChange={(event) => setCategory({ ...category, name: event.target.value })} /></label>
-          <label>URL de la portada<input type="url" className="mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2" value={category.image ?? ''} onChange={(event) => setCategory({ ...category, image: event.target.value || null })} /></label>
-          <label><input type="checkbox" checked={category.published} onChange={(event) => setCategory({ ...category, published: event.target.checked })} /> Mostrar en el catálogo</label>
-          <div className="flex gap-3"><button type="button" onClick={() => setCategory(null)}>Cancelar</button><button disabled={busy} className="rounded-lg bg-violet-600 px-3 py-2">Guardar categoría</button></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-medium text-zinc-200">Nombre
+              <input required maxLength={100} className={categoryField} value={category.name}
+                onChange={(event) => setCategory({ ...category, name: event.currentTarget.value })} />
+            </label>
+            <label className="text-sm font-medium text-zinc-200">URL de la portada
+              <input type="url" className={categoryField} value={category.image ?? ''}
+                onChange={(event) => setCategory({ ...category, image: event.currentTarget.value || null })} />
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm text-zinc-200">
+              <input type="checkbox" className="size-4 accent-violet-600" checked={category.published}
+                onChange={(event) => setCategory({ ...category, published: event.currentTarget.checked })} />
+              Mostrar en el catálogo
+            </label>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {savedCategory && <div className="mr-1 border-r border-zinc-800 pr-3">
+                <RecordAction action="remove" label="Eliminar categoría" disabled={busy}
+                  onClick={() => { setError(''); setCategoryToDelete(savedCategory); }} />
+              </div>}
+              <button type="button" className={panelSecondary} onClick={() => setCategory(null)}>Cancelar</button>
+              <button disabled={busy} className={panelPrimary}>Guardar cambios</button>
+            </div>
+          </div>
         </form>}
       </section>
 
       {/* Banner de Stock Crítico en Estantería */}
-      <LowStockProductBanner lowStockCount={lowStockCount} />
+      {!showArchived && <LowStockProductBanner lowStockCount={lowStockCount} />}
 
-      {/* Barra de Controles: Filtro de Categorías y Buscador */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '20px',
-          flexWrap: 'wrap',
-          gap: '16px',
-        }}
-      >
-        {/* Selector de Categorías (Dropdown Select) */}
-        <select
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: '8px',
-            backgroundColor: '#18181b',
-            border: '1px solid #27272a',
-            color: '#ffffff',
-            fontSize: '13px',
-            outline: 'none',
-            cursor: 'pointer',
-          }}
-        >
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <PanelFilterSelect aria-label="Filtrar por categoría" className="w-52" value={selectedCategory}
+          onChange={(event) => setSelectedCategory(event.currentTarget.value)}>
           <option value="Todos">Todas las categorías</option>
+          <option value="">Sin categoría</option>
           {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
-
-        {/* Buscador Rápido por Nombre o Tag */}
-        <div style={{ position: 'relative', width: '280px' }}>
-          <input
-            type="text"
-            placeholder="Buscar por nombre o tag..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#18181b',
-              border: '1px solid #27272a',
-              color: '#ffffff',
-              fontSize: '13px',
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
-        </div>
+        </PanelFilterSelect>
+        <label className="flex items-center gap-2 text-sm text-zinc-200">
+          <input type="checkbox" className="size-4 accent-violet-600" checked={showArchived}
+            onChange={(event) => setShowArchived(event.currentTarget.checked)} />
+          Ver archivados
+        </label>
+        <PanelSearch aria-label="Buscar productos" placeholder="Buscar por nombre o etiqueta…"
+          value={searchTerm} onChange={(event) => setSearchTerm(event.currentTarget.value)} />
       </div>
 
-      {/* Tabla de Productos */}
-      <ProductTable
-        products={filteredProducts.map((product) => ({ ...product, category_id: categories.find(({ id }) => id === product.category_id)?.name ?? 'Sin categoría' }))}
-        onEdit={(p) => {
-          setEditingProduct(products.find(({ id }) => id === p.id) ?? null);
-          setIsModalOpen(true);
-        }}
-        onDelete={handleDeleteProduct}
-        onAdjustStock={handleAdjustStock}
-      />
+      {query.isSuccess && <ProductTable products={filteredProducts} categories={categories}
+        empty={showArchived ? 'No hay productos archivados para estos filtros.' : 'No hay productos activos para estos filtros.'}
+        busy={busy} onEdit={(product) => void navigate({ to: '/inventory/products/$productId', params: { productId: product.id } })}
+        onArchive={(product) => { setError(''); setArchiveTarget(product); }}
+        onRestore={(product) => { if (!busy) void persist(() => setProductArchived(product, false)); }}
+        onAdjustStock={handleAdjustStock} />}
 
-      {/* Modal de Detalle / Edición / Alta */}
-      <ProductModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingProduct(null);
-        }}
-        onSave={(product) => persist(() => saveProduct(product))}
-        categories={categories}
-        editingProduct={editingProduct}
-      />
+      {categoryToDelete && <ConfirmDialog title={'¿Eliminar la categoría ' + categoryToDelete.name + '?'}
+        description="Los productos se conservarán y quedarán sin categoría. Volverán a aparecer en el catálogo público cuando les asignes una categoría visible, si siguen marcados para publicar."
+        label="Eliminar categoría" danger busy={busy} error={error}
+        onClose={() => { if (!busy) { setCategoryToDelete(null); setError(''); } }}
+        onConfirm={async () => {
+          const id = categoryToDelete.id;
+          if (await persist(() => deleteCategory(id))) {
+            setCategoryToDelete(null);
+            setCategory(null);
+            setSelectedCategory((current) => current === id ? '' : current);
+          }
+        }} />}
+
+      {archiveTarget && <ConfirmDialog title={'¿Archivar ' + archiveTarget.name + '?'}
+        description="Se ocultará del catálogo y del listado activo. Su ficha y los pedidos asociados se conservarán."
+        label="Archivar producto" danger busy={busy} error={error}
+        onClose={() => { if (!busy) { setArchiveTarget(null); setError(''); } }}
+        onConfirm={async () => { if (await persist(() => setProductArchived(archiveTarget, true))) setArchiveTarget(null); }} />}
+
     </div>
   );
 };

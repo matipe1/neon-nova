@@ -84,3 +84,68 @@ model OrderItem {
   product   Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
   productId String?
 }
+
+// These tables are managed by the Supabase SQL migrations.
+model Customer {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firstName  String            @map("first_name")
+  lastName   String?           @map("last_name")
+  phone      String
+  type       String            @default("PARTICULAR")
+  age        Int?
+  address    String?
+  notes      String?
+  alias      String?
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt DateTime?         @map("archived_at") @db.Timestamptz(6)
+  orders     StorefrontOrder[]
+
+  @@map("nn_customers")
+}
+
+model StorefrontOrder {
+  id                String    @id @db.Uuid
+  data              Json
+  reference         String    @unique @default(dbgenerated("('NN-'::text || (nextval('nn_order_reference_seq'::regclass))::text)"))
+  submittedName     String?   @map("submitted_name")
+  submittedPhone    String?   @map("submitted_phone")
+  customerNotes     String?   @map("customer_notes")
+  internalNotes     String?   @map("internal_notes")
+  deliveryPreference String?  @map("delivery_preference")
+  paymentPreference String?   @map("payment_preference")
+  source            String?
+  status            String?
+  isPaid            Boolean   @default(false) @map("is_paid")
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  totalPrice        Decimal?  @map("total_price") @db.Decimal
+  totalCost         Decimal?  @map("total_cost") @db.Decimal
+  items             StorefrontOrderItem[]
+  checkoutDetailsSignature String? @map("checkout_details_signature")
+  checkoutSignature String?   @map("checkout_signature")
+  checkoutTotal     Decimal?  @map("checkout_total") @db.Decimal
+  customerId        String?   @map("customer_id") @db.Uuid
+  customer          Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@index([customerId], map: "nn_orders_customer_id")
+  @@map("nn_orders")
+}
+
+model StorefrontOrderItem {
+  orderId             String          @map("order_id") @db.Uuid
+  id                  String
+  position            Int
+  productId           String?         @map("product_id")
+  variantId           String?         @map("variant_id")
+  itemName            String          @map("item_name")
+  quantity            Int
+  unitSalePrice       Decimal         @map("unit_sale_price") @db.Decimal
+  unitCost            Decimal?        @map("unit_cost") @db.Decimal
+  notes               String?
+  calculationSnapshot Json?           @map("calculation_snapshot")
+  order               StorefrontOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, id])
+  @@map("nn_order_items")
+}

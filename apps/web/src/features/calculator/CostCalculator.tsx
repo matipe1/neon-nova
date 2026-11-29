@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { useId, useState } from 'react'
 import { calculateCost } from '@/utils/calculator-logic'
 import type { CalculationResult } from '@/types/calculator'
 import { ResultsPanel } from './ResultsPanel'
@@ -68,7 +69,8 @@ function isValid(value: string, { min = 0, max = Infinity, step }: Field) {
     && (step !== 1 || Number.isInteger(number))
 }
 
-export function CostCalculator({ onQuote }: { onQuote?: (result: CalculationResult) => void } = {}) {
+export function CostCalculator({ onQuote, actionLabel = 'Agregar pieza al pedido' }: { onQuote?: (result: CalculationResult) => void; actionLabel?: string } = {}) {
+  const id = useId()
   const [amounts, setAmounts] = useState(initialAmounts)
   const [isLedFrame, setIsLedFrame] = useState(false)
   const [edited, setEdited] = useState<Partial<Record<FieldName, boolean>>>({})
@@ -97,19 +99,25 @@ export function CostCalculator({ onQuote }: { onQuote?: (result: CalculationResu
       })
     : null
 
-  function renderFields(fields: Field[]) {
+  const hourlyCost = operations.every((field) => isValid(amounts[field.name], field))
+    ? new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+      .format(number('machineAveragePrice') / number('machineLifeSpan')) + '/h'
+    : 'Revisá los valores'
+
+  function renderFields(fields: Field[], grid = 'grid-cols-1') {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className={'grid gap-3 ' + grid}>
         {fields.map((field) => {
           const invalid = edited[field.name] && !isValid(amounts[field.name], field)
-          const errorId = field.name + '-error'
+          const fieldId = id + '-' + field.name
+          const errorId = fieldId + '-error'
 
           return (
             <div key={field.name} className="min-w-0">
-              <label htmlFor={field.name} className="block text-sm font-medium text-zinc-200">{field.label}</label>
+              <label htmlFor={fieldId} className="block text-sm font-medium text-zinc-200">{field.label}</label>
               <div className="relative mt-1.5">
                 <input
-                  id={field.name}
+                  id={fieldId}
                   type="number"
                   inputMode={field.step === 1 ? 'numeric' : 'decimal'}
                   min={field.min ?? 0}
@@ -140,38 +148,52 @@ export function CostCalculator({ onQuote }: { onQuote?: (result: CalculationResu
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
+    <div className="@container mx-auto max-w-6xl px-4 py-5 sm:px-6">
       {!onQuote && <h1 className="mb-6 text-3xl font-bold tracking-tight text-zinc-100">Nueva cotización</h1>}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.65fr)]">
+      <div className={'grid items-start gap-5' + (!onQuote ? ' @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.65fr)]' : '')}>
         <div className="grid gap-4">
-          <fieldset className={panelClass}>
+          <fieldset className={panelClass + ' @container'}>
             <legend className="px-1.5 text-base font-bold text-zinc-100">Materiales</legend>
-            {renderFields(materials)}
+            {renderFields(materials, 'grid-cols-1 @sm:grid-cols-3')}
+            <div className="mt-4 border-t border-zinc-800 pt-3">
+              <label className="flex w-fit items-center gap-2 text-sm font-medium text-zinc-200">
+                <input type="checkbox" checked={isLedFrame} onChange={(event) => setIsLedFrame(event.currentTarget.checked)} className="size-4 accent-violet-500" />
+                Incluir cartel LED
+              </label>
+              {isLedFrame && <div className="mt-3">{renderFields(lighting, 'grid-cols-1 @sm:grid-cols-3')}</div>}
+            </div>
           </fieldset>
-          <fieldset className={panelClass}>
-            <legend className="px-1.5 text-base font-bold text-zinc-100">Cartel LED</legend>
-            <label className="flex w-fit items-center gap-2 text-sm font-medium text-zinc-200">
-              <input type="checkbox" checked={isLedFrame} onChange={(event) => setIsLedFrame(event.currentTarget.checked)} className="size-4 accent-violet-500" />
-              Incluir cartel LED
-            </label>
-            {isLedFrame && <div className="mt-4">{renderFields(lighting)}</div>}
+          <fieldset className={panelClass + ' @container'}>
+            <legend className="px-1.5 text-base font-bold text-zinc-100">Tiempo y energía</legend>
+            <div className="grid items-end gap-3 @sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <fieldset className="min-w-0">
+                <legend className="mb-1 text-sm font-semibold text-zinc-100">Tiempo de impresión</legend>
+                {renderFields(energy.slice(0, 2).map((field, index) => ({ ...field, label: index === 0 ? 'Horas' : 'Minutos' })), 'grid-cols-2')}
+              </fieldset>
+              {renderFields(energy.slice(2))}
+            </div>
           </fieldset>
-          <fieldset className={panelClass}>
-            <legend className="px-1.5 text-base font-bold text-zinc-100">Energía</legend>
-            {renderFields(energy)}
-          </fieldset>
-          <fieldset className={panelClass}>
-            <legend className="px-1.5 text-base font-bold text-zinc-100">Costo operacional</legend>
-            {renderFields(operations)}
-          </fieldset>
-          <fieldset className={panelClass}>
-            <legend className="px-1.5 text-base font-bold text-zinc-100">Margen de ganancia</legend>
-            {renderFields(profit)}
-            <p className="mt-3 text-sm text-zinc-400">Referencias: mayorista ×2 · minorista ×3 · llavero ×5</p>
-          </fieldset>
+          <details className="group rounded-xl border border-zinc-800 bg-zinc-900/60">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-zinc-200 [&::-webkit-details-marker]:hidden">
+              <span>Ganancia <span className="font-normal text-zinc-400">· {isValid(amounts.profitMargin, profit[0]) ? '×' + amounts.profitMargin : 'Revisá el multiplicador'}</span></span>
+              <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-zinc-800 px-4 py-3">
+              <div className="max-w-36">{renderFields(profit)}</div>
+            </div>
+          </details>
+          <details className="group rounded-xl border border-zinc-800 bg-zinc-900/60">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-zinc-200 [&::-webkit-details-marker]:hidden">
+              <span>Costo operacional <span className="font-normal text-zinc-400">· {hourlyCost}</span></span>
+              <ChevronDown size={16} aria-hidden="true" className="shrink-0 group-open:rotate-180" />
+            </summary>
+            <div className="@container border-t border-zinc-800 px-4 py-3">
+              {renderFields(operations, 'grid-cols-1 @sm:grid-cols-2')}
+            </div>
+          </details>
         </div>
-        <div className="min-w-0 lg:sticky lg:top-6">
-          <ResultsPanel results={results} profitMargin={number('profitMargin')} />
+        <div className={'min-w-0' + (!onQuote ? ' @4xl:sticky @4xl:top-6' : '')}>
+          <ResultsPanel results={results} includesLed={isLedFrame} />
           {onQuote && (
             <button
               type="button"
@@ -179,7 +201,7 @@ export function CostCalculator({ onQuote }: { onQuote?: (result: CalculationResu
               disabled={!results || results.productionSubtotal <= 0 || !Number.isFinite(results.recommendedPrice)}
               className="mt-3 w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
             >
-              Agregar pieza al pedido
+              {actionLabel}
             </button>
           )}
         </div>

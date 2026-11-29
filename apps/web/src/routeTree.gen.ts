@@ -21,8 +21,10 @@ import { Route as InventorySuppliesRouteImport } from './routes/inventory/suppli
 import { Route as OrdersIndexRouteImport } from './routes/orders/index'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders/$orderId'
 import { Route as OrdersNewRouteImport } from './routes/orders/new'
+import { Route as CatalogoProductosProductSlugRouteImport } from './routes/catalogo_.productos.$productSlug'
 import { Route as InventoryProductsIndexRouteImport } from './routes/inventory/products/index'
 import { Route as InventoryProductsProductIdRouteImport } from './routes/inventory/products/$productId'
+import { Route as InventoryProductsNewRouteImport } from './routes/inventory/products/new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -84,6 +86,12 @@ const OrdersNewRoute = OrdersNewRouteImport.update({
   path: '/orders/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CatalogoProductosProductSlugRoute =
+  CatalogoProductosProductSlugRouteImport.update({
+    id: '/catalogo_/productos/$productSlug',
+    path: '/catalogo/productos/$productSlug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const InventoryProductsIndexRoute = InventoryProductsIndexRouteImport.update({
   id: '/inventory/products/',
   path: '/inventory/products/',
@@ -95,6 +103,11 @@ const InventoryProductsProductIdRoute =
     path: '/inventory/products/$productId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const InventoryProductsNewRoute = InventoryProductsNewRouteImport.update({
+  id: '/inventory/products/new',
+  path: '/inventory/products/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -109,7 +122,9 @@ export interface FileRoutesByFullPath {
   '/orders/new': typeof OrdersNewRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
+  '/catalogo/productos/$productSlug': typeof CatalogoProductosProductSlugRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
+  '/inventory/products/new': typeof InventoryProductsNewRoute
   '/inventory/products/': typeof InventoryProductsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -125,7 +140,9 @@ export interface FileRoutesByTo {
   '/orders/new': typeof OrdersNewRoute
   '/inventory': typeof InventoryIndexRoute
   '/orders': typeof OrdersIndexRoute
+  '/catalogo/productos/$productSlug': typeof CatalogoProductosProductSlugRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
+  '/inventory/products/new': typeof InventoryProductsNewRoute
   '/inventory/products': typeof InventoryProductsIndexRoute
 }
 export interface FileRoutesById {
@@ -142,7 +159,9 @@ export interface FileRoutesById {
   '/orders/new': typeof OrdersNewRoute
   '/inventory/': typeof InventoryIndexRoute
   '/orders/': typeof OrdersIndexRoute
+  '/catalogo_/productos/$productSlug': typeof CatalogoProductosProductSlugRoute
   '/inventory/products/$productId': typeof InventoryProductsProductIdRoute
+  '/inventory/products/new': typeof InventoryProductsNewRoute
   '/inventory/products/': typeof InventoryProductsIndexRoute
 }
 export interface FileRouteTypes {
@@ -160,7 +179,9 @@ export interface FileRouteTypes {
     | '/orders/new'
     | '/inventory/'
     | '/orders/'
+    | '/catalogo/productos/$productSlug'
     | '/inventory/products/$productId'
+    | '/inventory/products/new'
     | '/inventory/products/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,7 +197,9 @@ export interface FileRouteTypes {
     | '/orders/new'
     | '/inventory'
     | '/orders'
+    | '/catalogo/productos/$productSlug'
     | '/inventory/products/$productId'
+    | '/inventory/products/new'
     | '/inventory/products'
   id:
     | '__root__'
@@ -192,7 +215,9 @@ export interface FileRouteTypes {
     | '/orders/new'
     | '/inventory/'
     | '/orders/'
+    | '/catalogo_/productos/$productSlug'
     | '/inventory/products/$productId'
+    | '/inventory/products/new'
     | '/inventory/products/'
   fileRoutesById: FileRoutesById
 }
@@ -209,7 +234,9 @@ export interface RootRouteChildren {
   OrdersNewRoute: typeof OrdersNewRoute
   InventoryIndexRoute: typeof InventoryIndexRoute
   OrdersIndexRoute: typeof OrdersIndexRoute
+  CatalogoProductosProductSlugRoute: typeof CatalogoProductosProductSlugRoute
   InventoryProductsProductIdRoute: typeof InventoryProductsProductIdRoute
+  InventoryProductsNewRoute: typeof InventoryProductsNewRoute
   InventoryProductsIndexRoute: typeof InventoryProductsIndexRoute
 }
 
@@ -299,6 +326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/catalogo_/productos/$productSlug': {
+      id: '/catalogo_/productos/$productSlug'
+      path: '/catalogo/productos/$productSlug'
+      fullPath: '/catalogo/productos/$productSlug'
+      preLoaderRoute: typeof CatalogoProductosProductSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/inventory/products/': {
       id: '/inventory/products/'
       path: '/inventory/products'
@@ -311,6 +345,13 @@ declare module '@tanstack/react-router' {
       path: '/inventory/products/$productId'
       fullPath: '/inventory/products/$productId'
       preLoaderRoute: typeof InventoryProductsProductIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inventory/products/new': {
+      id: '/inventory/products/new'
+      path: '/inventory/products/new'
+      fullPath: '/inventory/products/new'
+      preLoaderRoute: typeof InventoryProductsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -329,7 +370,9 @@ const rootRouteChildren: RootRouteChildren = {
   OrdersNewRoute: OrdersNewRoute,
   InventoryIndexRoute: InventoryIndexRoute,
   OrdersIndexRoute: OrdersIndexRoute,
+  CatalogoProductosProductSlugRoute: CatalogoProductosProductSlugRoute,
   InventoryProductsProductIdRoute: InventoryProductsProductIdRoute,
+  InventoryProductsNewRoute: InventoryProductsNewRoute,
   InventoryProductsIndexRoute: InventoryProductsIndexRoute,
 }
 export const routeTree = rootRouteImport

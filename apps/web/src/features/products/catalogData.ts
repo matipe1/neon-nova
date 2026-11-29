@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { demoMode } from '@/lib/demoMode'
 import { supabase } from '@/lib/supabase'
-import type { Product } from '@/types/domain'
+import type { Product, ProductVariant } from '@/types/domain'
 
 export type Category = { id: string; name: string; image: string | null; published: boolean }
-export type CatalogProduct = Pick<Product, 'id' | 'category_id' | 'name' | 'description' | 'images' | 'sale_price' | 'variants' | 'available'>
+export type CatalogProduct = Pick<Product, 'id' | 'slug' | 'category_id' | 'name' | 'description' | 'images' | 'sale_price' | 'available'> & { variants?: Pick<ProductVariant, 'id' | 'name' | 'price'>[] }
 type Catalog = { categories: Category[]; products: CatalogProduct[] }
 type Inventory = { categories: Category[]; products: Product[] }
 
@@ -22,26 +22,51 @@ const demoInventory: Inventory = {
 }
 
 const demoKey = 'neonnova.demo.inventory.v1'
+function productSlug(name: string) {
+  return name.toLowerCase().replace(/[áàäâãéèëêíìïîóòöôõúùüûñç]/g,
+    (letter) => 'aaaaaeeeeiiiiooooouuuunc'['áàäâãéèëêíìïîóòöôõúùüûñç'.indexOf(letter)])
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 function readDemo(): Inventory {
   const stored = localStorage.getItem(demoKey)
-  return stored ? JSON.parse(stored) : demoInventory
+  const inventory: Inventory = stored ? JSON.parse(stored) : demoInventory
+  const occupied = new Set(inventory.products.flatMap(({ slug }) => slug ? [slug] : []))
+  let changed = false
+  const products = inventory.products.map((product) => {
+    if (product.slug) return product
+    const base = product.id === 'catalog-chop-boca' ? 'chop-de-boca' : productSlug(product.name) || 'producto'
+    const slug = occupied.has(base) ? base + '--' + product.id : base
+    occupied.add(slug)
+    changed = true
+    return { ...product, slug }
+  })
+  const result = { ...inventory, products }
+  if (changed) {
+    try { writeDemo(result) } catch { /* The catalog can still be read. */ }
+  }
+  return result
 }
 
 function writeDemo(inventory: Inventory) {
   localStorage.setItem(demoKey, JSON.stringify(inventory))
 }
 
+export function productUnitCost(product: Product, variant?: ProductVariant) {
+  return variant?.unit_cost === undefined ? product.unit_cost : variant.unit_cost
+}
+
 export async function listInventory(): Promise<Inventory> {
   if (demoMode) return readDemo()
   const [categories, products] = await Promise.all([
     supabase.from('nn_categories').select('*').order('name'),
-    supabase.from('nn_products').select('id, category_id, published, data').order('id'),
+    supabase.from('nn_products').select('id, slug, category_id, published, data').order('id'),
   ])
   if (categories.error) throw categories.error
   if (products.error) throw products.error
   return {
     categories: categories.data,
-    products: products.data.map(({ id, category_id, published, data }) => ({ ...data, id, category_id: category_id ?? '', published })),
+    products: products.data.map(({ id, slug, category_id, published, data }) => ({ ...data, id, slug, category_id: category_id ?? '', published })),
   }
 }
 
@@ -49,7 +74,10 @@ export async function listCatalog(): Promise<Catalog> {
   if (demoMode) {
     const inventory = readDemo()
     const categories = inventory.categories.filter((category) => category.published)
-    return { categories, products: inventory.products.filter((product) => product.published && categories.some(({ id }) => id === product.category_id)) }
+    return { categories, products: inventory.products.filter((product) => !product.archived_at && product.published && categories.some(({ id }) => id === product.category_id)).map(({ id, slug, category_id, name, description, images, sale_price, available, variants }) => ({
+      id, slug, category_id, name, description, images, sale_price, available,
+      variants: variants?.map(({ id, name, price }) => ({ id, name, price })),
+    })) }
   }
   const { data, error } = await supabase.rpc('nn_catalog')
   if (error) throw error
@@ -60,24 +88,33 @@ export function useInventory() {
   return useQuery({ queryKey: ['inventory-products'], queryFn: listInventory })
 }
 
-export async function saveProduct({ id, category_id, published = false, ...data }: Product) {
+export async function saveProduct(product: Product, previous?: Product) {
+  const { id, slug, category_id, published = false, ...fields } = product
+  const data = { ...fields, updated_at: new Date().toISOString() }
+  const row = { id, category_id: category_id || null, published: published && !data.archived_at, data }
   if (demoMode) {
     const inventory = readDemo()
-    writeDemo({ ...inventory, products: [...inventory.products.filter((item) => item.id !== id), { ...data, id, category_id, published }] })
+    const current = inventory.products.find((item) => item.id === id)
+    if (previous && current?.updated_at !== previous.updated_at) throw new Error('stale product')
+    const nameKey = productSlug(product.name)
+    if (!nameKey) throw new Error('NN_INVALID_PRODUCT_NAME')
+    if ((!current || productSlug(current.name) !== nameKey) && inventory.products.some((item) =>
+      item.id !== id && (item.slug === nameKey || productSlug(item.name) === nameKey))) {
+      throw new Error('NN_DUPLICATE_PRODUCT_NAME')
+    }
+    writeDemo({ ...inventory, products: [...inventory.products.filter((item) => item.id !== id),
+      { ...data, id, slug: current?.slug ?? slug ?? nameKey, category_id, published: row.published }] })
     return
   }
-  const result = await supabase.from('nn_products').upsert({ id, category_id: category_id || null, published, data })
+  const table = supabase.from('nn_products')
+  const result = previous
+    ? await table.update(row).eq('id', id).eq('data->>updated_at', previous.updated_at).select('id').single()
+    : await table.insert(row)
   if (result.error) throw result.error
 }
 
-export async function deleteProduct(id: string) {
-  if (demoMode) {
-    const inventory = readDemo()
-    writeDemo({ ...inventory, products: inventory.products.filter((product) => product.id !== id) })
-    return
-  }
-  const result = await supabase.from('nn_products').delete().eq('id', id)
-  if (result.error) throw result.error
+export function setProductArchived(product: Product, archived: boolean) {
+  return saveProduct({ ...product, published: false, archived_at: archived ? new Date().toISOString() : null }, product)
 }
 
 export async function saveCategory(category: Category) {
@@ -89,4 +126,20 @@ export async function saveCategory(category: Category) {
   }
   const result = await supabase.from('nn_categories').upsert(category)
   if (result.error) throw result.error
+}
+
+export async function deleteCategory(id: string) {
+  if (demoMode) {
+    const inventory = readDemo()
+    writeDemo({
+      categories: inventory.categories.filter((category) => category.id !== id),
+      products: inventory.products.map((product) => product.category_id === id
+        ? { ...product, category_id: '', updated_at: new Date().toISOString() }
+        : product),
+    })
+    return
+  }
+
+  const { error } = await supabase.from('nn_categories').delete().eq('id', id).select('id').single()
+  if (error) throw error
 }

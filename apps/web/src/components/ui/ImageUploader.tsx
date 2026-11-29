@@ -1,230 +1,72 @@
-import { useState, useRef } from 'react';
-import { processImageToWebP } from '../../utils/image-processor';
+import { useRef, useState } from 'react'
+import { ImagePlus, X } from 'lucide-react'
+import { processImageToWebP } from '@/utils/image-processor'
+import { panelSecondary } from './PanelDialog'
 
-interface ImageUploaderProps {
-  images: string[];
-  onChange: (images: string[]) => void;
-  maxImages?: number;
-}
+export function ImageUploader({ images, onChange, onProcessingChange, maxImages = 3 }: {
+  images: string[]
+  onChange: (images: string[]) => void
+  onProcessingChange?: (processing: boolean) => void
+  maxImages?: number
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const pending = useRef(false)
+  const [processing, setProcessing] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
 
-export const ImageUploader = ({
-  images,
-  onChange,
-  maxImages = 3,
-}: ImageUploaderProps) => {
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [compressionInfo, setCompressionInfo] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    if (images.length >= maxImages) {
-      alert(`Solo se permiten un máximo de ${maxImages} imágenes por producto.`);
-      return;
-    }
-
-    const file = files[0];
-    setIsProcessing(true);
-    setCompressionInfo(null);
-
+  async function addFiles(files: FileList) {
+    if (!files.length || pending.current || images.length >= maxImages) return
+    pending.current = true
+    setProcessing(true)
+    onProcessingChange?.(true)
+    setError('')
+    const remaining = maxImages - images.length
+    const fileCount = files.length
+    const selected = Array.from(files).slice(0, remaining)
     try {
-      // 🚀 Conversión automática en el cliente a WebP Comprimido
-      const result = await processImageToWebP(file, {
-        maxWidth: 1600,
-        maxHeight: 1600,
-        quality: 0.82,
-      });
-
-      const updated = [...images, result.dataUrl];
-      onChange(updated);
-
-      setCompressionInfo(
-        `Optimizado: ${result.originalSizeKb} KB ➔ ${result.compressedSizeKb} KB (WebP)`
-      );
-    } catch (error) {
-      console.error('Error al procesar la imagen:', error);
-      alert(
-        'No se pudo procesar la imagen. Verifica que el archivo sea JPG, PNG, WEBP o HEIC válido.'
-      );
+      const results = await Promise.allSettled(selected.map((file) => processImageToWebP(file)))
+      const accepted = results.flatMap((result) => result.status === 'fulfilled' ? [result.value.dataUrl] : [])
+      if (accepted.length) onChange([...images, ...accepted])
+      if (accepted.length !== selected.length) setError('No se pudieron procesar todas las fotos. Probá con JPG, PNG o WebP.')
+      else if (fileCount > remaining) setError('Llegaste al máximo de ' + maxImages + ' fotos.')
     } finally {
-      setIsProcessing(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      pending.current = false
+      setProcessing(false)
+      onProcessingChange?.(false)
     }
-  };
+  }
 
-  const handleRemoveImage = (index: number) => {
-    const updated = images.filter((_, i) => i !== index);
-    onChange(updated);
-  };
-
-  return (
-    <div
-      style={{
-        backgroundColor: '#09090b',
-        borderRadius: '12px',
-        padding: '16px',
-        border: '1px solid #27272a',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '12px',
+  return <div className="flex flex-1 flex-col gap-3">
+    <input ref={input} type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/heic,.heic,.heif"
+      onChange={(event) => {
+        if (event.currentTarget.files) void addFiles(event.currentTarget.files)
+        event.currentTarget.value = ''
+      }} />
+    {images.length > 0 && <ul className="grid grid-cols-3 gap-2">
+      {images.map((url, index) => <li key={index} className="relative aspect-square overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
+        <img className="size-full object-cover" src={url} alt={'Foto del producto ' + (index + 1)} />
+        {index === 0 && <span className="absolute inset-x-1 bottom-1 rounded bg-zinc-950/90 px-1.5 py-0.5 text-center text-xs text-white">Principal</span>}
+        <button type="button" disabled={processing} className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-zinc-950/90 text-zinc-100 hover:bg-red-950"
+          aria-label={'Quitar foto ' + (index + 1)} onClick={() => onChange(images.filter((_, position) => position !== index))}>
+          <X size={15} aria-hidden="true" />
+        </button>
+      </li>)}
+    </ul>}
+    {images.length < maxImages && <div
+      onDragOver={(event) => { event.preventDefault(); if (!processing) setDragging(true) }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false)
       }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <div>
-          <span style={{ fontSize: '13px', fontWeight: 700, color: '#ffffff', display: 'block' }}>
-            🖼️ Imágenes del Producto (Máximo {maxImages})
-          </span>
-          <span style={{ fontSize: '11px', color: '#a1a1aa' }}>
-            Formatos: JPG, PNG, WEBP, HEIC (iPhone). Se optimizan automáticamente a WebP.
-          </span>
-        </div>
-
-        {images.length < maxImages && (
-          <button
-            type="button"
-            disabled={isProcessing}
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              backgroundColor: '#a855f7',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '6px 14px',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: isProcessing ? 'wait' : 'pointer',
-              boxShadow: '0 2px 8px rgba(168, 85, 247, 0.3)',
-              opacity: isProcessing ? 0.7 : 1,
-            }}
-          >
-            {isProcessing ? 'Procesando...' : '+ Subir Imagen'}
-          </button>
-        )}
-      </div>
-
-      {/* Input oculto para abrir selector nativo de archivos (PC o Celular) */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/png, image/jpeg, image/webp, image/heic, .heic, .heif"
-        onChange={handleFileSelect}
-        style={{ display: 'none' }}
-      />
-
-      {/* Info Badge de Compresión */}
-      {compressionInfo && (
-        <div
-          style={{
-            fontSize: '11px',
-            color: '#4ade80',
-            backgroundColor: 'rgba(34, 197, 94, 0.1)',
-            border: '1px solid rgba(34, 197, 94, 0.2)',
-            padding: '4px 8px',
-            borderRadius: '6px',
-          }}
-        >
-          ⚡ {compressionInfo}
-        </div>
-      )}
-
-      {/* Grilla de Previsualización de Imágenes Cuadradas */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-        {images.map((url, idx) => (
-          <div
-            key={idx}
-            style={{
-              position: 'relative',
-              borderRadius: '8px',
-              overflow: 'hidden',
-              border: '1px solid #3f3f46',
-              aspectRatio: '1 / 1',
-              width: '100%',
-              backgroundColor: '#18181b',
-            }}
-          >
-            <img
-              src={url}
-              alt={`Producto ${idx + 1}`}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-              }}
-            />
-            {/* Badge de Nro de Imagen */}
-            <span
-              style={{
-                position: 'absolute',
-                top: '4px',
-                left: '4px',
-                backgroundColor: 'rgba(0,0,0,0.7)',
-                color: '#ffffff',
-                fontSize: '10px',
-                fontWeight: 700,
-                padding: '2px 6px',
-                borderRadius: '4px',
-              }}
-            >
-              #{idx + 1} {idx === 0 ? '(Principal)' : ''}
-            </span>
-
-            {/* Botón Eliminar */}
-            <button
-              type="button"
-              onClick={() => handleRemoveImage(idx)}
-              style={{
-                position: 'absolute',
-                top: '4px',
-                right: '4px',
-                backgroundColor: 'rgba(239, 68, 68, 0.85)',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '50%',
-                width: '22px',
-                height: '22px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              title="Eliminar imagen"
-            >
-              ✕
-            </button>
-          </div>
-        ))}
-
-        {images.length === 0 && (
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              gridColumn: 'span 3',
-              padding: '24px',
-              textAlign: 'center',
-              border: '2px dashed #3f3f46',
-              borderRadius: '8px',
-              color: '#71717a',
-              cursor: 'pointer',
-              fontSize: '13px',
-            }}
-          >
-            Haz click aquí para subir una o varias fotos de este producto.
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-export default ImageUploader;
+      onDrop={(event) => { event.preventDefault(); setDragging(false); void addFiles(event.dataTransfer.files) }}
+      className={'flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-4 text-center ' +
+        (dragging ? 'border-violet-400 bg-violet-950/60' : 'border-zinc-700 bg-zinc-950/50')}>
+      <ImagePlus size={21} aria-hidden="true" className="text-zinc-400" />
+      <button type="button" className={panelSecondary} disabled={processing} onClick={() => input.current?.click()}>
+        {processing ? 'Procesando…' : 'Subir imagen'}
+      </button>
+      <p className="text-xs text-zinc-400">O arrastrá las fotos acá. Hasta {maxImages} imágenes.</p>
+    </div>}
+    {error && <p role="status" className="text-xs text-amber-300">{error}</p>}
+  </div>
+}

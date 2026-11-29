@@ -1,4 +1,7 @@
-import { ChevronDown } from 'lucide-react';
+import { customerName, useCustomers } from '@/features/customers/customerRepository';
+import { hasPendingCost } from './orderCosts';
+import { PanelFilterSelect, PanelSearch } from '@/components/ui/PanelFilters';
+import { ConfirmDialog } from '@/components/ui/PanelDialog';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { demoMode } from '@/lib/demoMode';
@@ -11,6 +14,13 @@ import { useOrders, writeOrder } from './orderRepository';
 
 export const OrderManager = () => {
   const query = useOrders();
+  const customers = useCustomers();
+  const customerById = new Map(customers.data?.map((customer) => [customer.id, customer]));
+  function identity(order: Order) {
+    const customer = order.customer_id ? customerById.get(order.customer_id) : undefined;
+    return customer ? { name: customerName(customer), phone: customer.phone }
+      : { name: order.customer_name, phone: order.customer_phone };
+  }
   const orders = query.data ?? [];
   const client = useQueryClient();
   const [storageError, setStorageError] = useState(false);
@@ -21,22 +31,33 @@ export const OrderManager = () => {
       await writeOrder(previous, next && { ...next, updated_at: new Date().toISOString() });
     } catch {
       setStorageError(true);
+      return false;
     } finally {
-      await client.invalidateQueries({ queryKey: ['orders'] });
+      await Promise.all([client.invalidateQueries({ queryKey: ['orders'] }), client.invalidateQueries({ queryKey: ['customers'] })]);
     }
+    return true;
   }
   const [searchTerm, setSearchTerm] = useState('');
+  const [onlyPendingCost, setOnlyPendingCost] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState<string>('Todos');
 
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const detailOrder = orders.find((order) => order.id === detailOrderId);
 
-  const handleDeleteOrder = (id: string) => {
-    if (confirm('¿Estás seguro de eliminar esta venta / presupuesto?')) {
-      const order = orders.find((item) => item.id === id);
-      if (order) void saveOrder(order);
-    }
-  };
+  const [confirmation, setConfirmation] = useState<{ id: string; action: 'delete' | 'paid' } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
+  const confirmOrder = orders.find((item) => item.id === confirmation?.id);
+
+  async function confirmAction() {
+    if (!confirmOrder || !confirmation || confirmBusy) return;
+    setConfirmBusy(true);
+    const saved = await saveOrder(confirmOrder, confirmation.action === 'paid'
+      ? { ...confirmOrder, is_paid: !confirmOrder.is_paid, paid_at: confirmOrder.is_paid ? undefined : new Date().toISOString() } : undefined);
+    setConfirmBusy(false);
+    if (saved) setConfirmation(null);
+    else setConfirmError('No se pudo guardar el cambio.');
+  }
 
   const handleChangeStatus = (id: string, newStatus: OrderStatus) => {
     const order = orders.find((item) => item.id === id);
@@ -46,13 +67,14 @@ export const OrderManager = () => {
   // Filtrado por buscador y estado
   const filteredOrders = orders.filter((o) => {
     const matchesSearch =
+      identity(o).name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       o.customer_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (o.customer_phone && o.customer_phone.includes(searchTerm)) ||
+      identity(o).phone.includes(searchTerm) || o.customer_phone.includes(searchTerm) ||
       o.items.some((i) => i.item_name.toLowerCase().includes(searchTerm.toLowerCase()));
 
     const matchesStatus = selectedStatus === 'Todos' || o.status === selectedStatus;
 
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && (!onlyPendingCost || hasPendingCost(o.items));
   });
 
   // KPIs de Ventas y Presupuestos
@@ -63,10 +85,6 @@ export const OrderManager = () => {
     .filter((order) => order.status === 'CONFIRMED' || order.status === 'COMPLETED')
     .reduce((total, order) => total + order.total_price, 0);
 
-  function togglePaid(id: string) {
-    const order = orders.find((item) => item.id === id);
-    if (order) void saveOrder(order, { ...order, is_paid: !order.is_paid });
-  }
 
   return (
     <div
@@ -131,55 +149,43 @@ export const OrderManager = () => {
           gap: '16px',
         }}
       >
-        <label className="relative inline-flex">
-          <span className="sr-only">Filtrar por estado</span>
-          <select
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            className="h-9 w-44 cursor-pointer appearance-none rounded-lg border border-zinc-800 bg-zinc-900 px-3 pr-9 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
-          >
-            <option value="Todos">Todos los estados</option>
-            {Object.entries(orderStatusLabels).map(([status, label]) => (
-              <option key={status} value={status}>{label}</option>
-            ))}
-          </select>
-          <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-300" />
+        <PanelFilterSelect aria-label="Filtrar por estado" className="w-44" value={selectedStatus}
+          onChange={(event) => setSelectedStatus(event.currentTarget.value)}>
+          <option value="Todos">Todos los estados</option>
+          {Object.entries(orderStatusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+        </PanelFilterSelect>
+        <label className="flex items-center gap-2 text-sm text-zinc-200">
+          <input type="checkbox" className="size-4 accent-violet-600" checked={onlyPendingCost}
+            onChange={(event) => setOnlyPendingCost(event.currentTarget.checked)} />
+          Con costo pendiente
         </label>
 
-        {/* Buscador Rápido por Nombre o Ítem */}
-        <div style={{ position: 'relative', width: '280px' }}>
-          <input
-            type="text"
-            placeholder="Buscar cliente, teléfono o ítem..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#18181b',
-              border: '1px solid #27272a',
-              color: '#ffffff',
-              fontSize: '13px',
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-          />
-        </div>
+        <PanelSearch aria-label="Buscar pedidos" placeholder="Buscar cliente, teléfono o ítem…"
+          value={searchTerm} onChange={(event) => setSearchTerm(event.currentTarget.value)} />
       </div>
 
       {/* Tabla de Pedidos */}
       <OrderTable
         orders={filteredOrders}
+        identity={identity}
         onView={(order) => setDetailOrderId(order.id)}
-        onDelete={handleDeleteOrder}
-        onTogglePaid={togglePaid}
+        onDelete={(id) => { setConfirmError(''); setConfirmation({ id, action: 'delete' }); }}
+        onTogglePaid={(id) => { setConfirmError(''); setConfirmation({ id, action: 'paid' }); }}
         onChangeStatus={handleChangeStatus}
       />
+
+      {confirmOrder && confirmation && <ConfirmDialog
+        title={confirmation.action === 'delete' ? '¿Eliminar pedido?' : confirmOrder.is_paid ? '¿Quitar marca de cobrado?' : '¿Marcar como cobrado?'}
+        description={identity(confirmOrder).name + ' · $' + confirmOrder.total_price.toLocaleString('es-AR')}
+        label={confirmation.action === 'delete' ? 'Eliminar pedido' : confirmOrder.is_paid ? 'Quitar marca' : 'Marcar como cobrado'}
+        danger={confirmation.action === 'delete'} busy={confirmBusy} error={confirmError}
+        onClose={() => { if (!confirmBusy) setConfirmation(null); }} onConfirm={() => void confirmAction()}
+      />}
 
       {detailOrder && (
         <OrderDetails
           order={detailOrder}
+          identity={identity(detailOrder)}
           onClose={() => setDetailOrderId(null)}
           onStatusChange={handleChangeStatus}
         />

@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/catalogo/:path*", "destination": "/index.html" },
+    { "source": "/panel", "destination": "/index.html" }
+  ]
+}

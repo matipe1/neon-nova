@@ -1,33 +1,14 @@
 import { useId, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { Order } from '@/types/domain'
 
-type Customer = { name: string; phone: string }
+export type CustomerSuggestion = { id: string; name: string; phone: string }
 const normalizeName = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
 
-export function savedCustomers(orders: Order[]): Customer[] {
-  const namesWithPhone = new Set(orders.filter((order) => order.customer_phone.trim()).map((order) => normalizeName(order.customer_name)))
-  const seen = new Set<string>()
-  const customers: Customer[] = []
-
-  for (const order of orders) {
-    const name = order.customer_name.trim()
-    const phone = order.customer_phone.trim()
-    const normalized = normalizeName(name)
-    const key = normalized + '|' + phone.replace(/\D/g, '')
-    if (!normalized || seen.has(key) || (!phone && namesWithPhone.has(normalized))) continue
-
-    seen.add(key)
-    customers.push({ name, phone })
-  }
-  return customers
-}
-
 export function CustomerPicker({ customers, value, onChange, onSelect, inputClass }: {
-  customers: Customer[]
+  customers: CustomerSuggestion[]
   value: string
   onChange: (name: string) => void
-  onSelect: (customer: Customer) => void
+  onSelect: (customer: CustomerSuggestion) => void
   inputClass: string
 }) {
   const id = useId()
@@ -39,7 +20,7 @@ export function CustomerPicker({ customers, value, onChange, onSelect, inputClas
     : []
   const expanded = showSuggestions && suggestions.length > 0
 
-  function select(customer: Customer) {
+  function select(customer: CustomerSuggestion) {
     onSelect(customer)
     setShowSuggestions(false)
     setActiveIndex(-1)
@@ -95,7 +76,7 @@ export function CustomerPicker({ customers, value, onChange, onSelect, inputClas
         <ul id={id + '-list'} role="listbox" aria-label="Clientes existentes" className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-1 shadow-lg">
           {suggestions.map((customer, index) => (
             <li
-              key={customer.name + '|' + customer.phone}
+              key={customer.id}
               id={id + '-' + index}
               role="option"
               aria-selected={index === activeIndex}

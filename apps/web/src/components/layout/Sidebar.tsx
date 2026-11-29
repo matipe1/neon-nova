@@ -87,6 +87,11 @@ export const Sidebar = () => {
           {(isInventoryOpen || isInventoryActive) && (
             <div className="ml-4 pl-3 mt-1 space-y-1 border-l border-zinc-800">
               <NavItem
+                to="/inventory/products"
+                icon={Tags}
+                label="Productos" />
+
+              <NavItem
                 to="/inventory/filaments"
                 icon={Layers}
                 label="Filamentos" />
@@ -96,10 +101,6 @@ export const Sidebar = () => {
                 icon={Box}
                 label="Insumos" />
 
-              <NavItem
-                to="/inventory/products"
-                icon={Tags}
-                label="Productos" />
             </div>
           )}
         </div>

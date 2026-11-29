@@ -14,12 +14,15 @@ export interface SupplyComponent {
 }
 
 export interface ProductVariant {
+  unit_cost?: number | null;
   id: string;
   name: string;
   price: number;
 }
 
 export interface Product {
+  slug?: string
+  archived_at?: string | null;
   published?: boolean;
   available?: boolean;
   variants?: ProductVariant[];
@@ -29,7 +32,7 @@ export interface Product {
   category_id: string;
   stock_quantity: number;
   min_stock_alert: number;
-  unit_cost: number;
+  unit_cost: number | null;
   sale_price: number;
   tags: string[];
   images?: string[];
@@ -68,7 +71,7 @@ export interface OrderItem {
   variant_id?: string;
   notes?: string;
   quantity: number;
-  unit_cost: number;
+  unit_cost: number | null;
   unit_sale_price: number;
   calculation_snapshot?: {
     components: PrintComponent[];
@@ -81,6 +84,14 @@ export interface OrderItem {
 }
 
 export interface Order {
+  reference?: string;
+  internal_notes?: string;
+  delivery_preference?: string;
+  payment_preference?: string;
+  paid_at?: string;
+  customer_id?: string;
+  customer_first_name?: string;
+  customer_last_name?: string;
     source?: 'CATALOG' | 'PANEL';
     is_paid?: boolean;
   id: string;
@@ -88,7 +99,7 @@ export interface Order {
   customer_phone: string;
   customer_notes?: string;
   status: OrderStatus;
-  total_cost: number;
+  total_cost: number | null;
   total_price: number;
   created_at: string;
   updated_at: string;

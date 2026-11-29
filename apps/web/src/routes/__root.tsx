@@ -1,6 +1,6 @@
 import AppLayout from '../components/layout/AppLayout'
 import { lazy, Suspense } from 'react'
-import { createRootRoute, Outlet, useRouterState } from '@tanstack/react-router'
+import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/router-devtools'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 
@@ -12,7 +12,7 @@ function RootLayout() {
   const isStorefront = useRouterState({
     select: ({ location }) => {
       const pathname = location.pathname.replace(/\/$/, '')
-      return pathname === '' || pathname === '/catalogo'
+      return pathname === '' || pathname === '/catalogo' || pathname.startsWith('/catalogo/')
     },
   })
 
@@ -31,4 +31,12 @@ function RootLayout() {
   )
 }
 
-export const Route = createRootRoute({ component: RootLayout })
+function PageNotFound() {
+  return <main className="grid min-h-svh content-center justify-items-center gap-4 bg-[#f5efe5] px-6 text-center text-[#21192a]">
+    <h1 className="text-3xl font-semibold">Página no encontrada</h1>
+    <p>Revisá el enlace o volvé al catálogo.</p>
+    <Link className="rounded-lg bg-violet-700 px-5 py-3 font-semibold text-white" to="/catalogo">Volver al catálogo</Link>
+  </main>
+}
+
+export const Route = createRootRoute({ component: RootLayout, notFoundComponent: PageNotFound })

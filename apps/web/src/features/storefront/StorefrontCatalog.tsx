@@ -19,6 +19,43 @@ const attemptKey = cartKey + '.attempt'
 const lineKey = ({ productId, variantId, notes }: CartLine) => JSON.stringify([productId, variantId, notes])
 const formatMoney = (amount: number) => money.format(Math.round(amount * 100) / 100)
 
+const emptyContact = { name: '', phone: '', delivery: '', payment: '', notes: '' }
+const contactKey = cartKey + '.contact'
+
+function readDraft(key: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeDraft(key: string, value: object) {
+  try { sessionStorage.setItem(key, JSON.stringify(value)) } catch { /* The form remains usable. */ }
+}
+
+function initialContact() {
+  const saved = readDraft(contactKey)
+  return {
+    name: typeof saved.name === 'string' ? saved.name.slice(0, 100) : '',
+    phone: typeof saved.phone === 'string' ? saved.phone.slice(0, 28) : '',
+    delivery: saved.delivery === 'Retiro' || saved.delivery === 'Envío' ? saved.delivery : '',
+    payment: saved.payment === 'Transferencia' || saved.payment === 'Efectivo' ? saved.payment : '',
+    notes: typeof saved.notes === 'string' ? saved.notes.slice(0, 400) : '',
+  }
+}
+
+function publicIdentifier({ id, name }: { id: string; name: string }) {
+  const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return slug ? slug + '--' + id : id
+}
+
+function matchesIdentifier(item: { id: string }, value?: string) {
+  return value === item.id || value?.split('--').at(-1) === item.id
+}
+
 function initialCart(): CartLine[] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(cartKey) ?? '[]')
@@ -46,19 +83,26 @@ function ProductImage({ url, name }: { url?: string; name: string }) {
     : <div className="catalog-image-fallback" aria-hidden="true"><ShoppingBag size={28} /></div>
 }
 
-export function StorefrontCatalog() {
+export function StorefrontCatalog({ category, productSlug, presentation, onPresentationChange }: {
+  category?: string
+  productSlug?: string
+  presentation?: string
+  onPresentationChange?: (value?: string) => void
+}) {
   const query = useQuery({ queryKey: ['public-catalog'], queryFn: listCatalog })
   const client = useQueryClient()
-  const [category, setCategory] = useState('')
-  const [productId, setProductId] = useState('')
   const [cart, setCart] = useState(initialCart)
-  const [view, setView] = useState<'catalog' | 'cart' | 'checkout' | 'done'>('catalog')
+  const viewKey = cartKey + '.view.' + (productSlug ?? category ?? 'catalog')
+  const [view, setView] = useState<'catalog' | 'cart' | 'checkout' | 'done'>(() => {
+    const saved = readDraft(viewKey).view
+    return cart.length && (saved === 'checkout' || saved === 'cart') ? saved : 'catalog'
+  })
   const [error, setError] = useState('')
   const [storageError, setStorageError] = useState(false)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [contact, setContact] = useState({ name: '', phone: '', delivery: '', payment: '', notes: '' })
-  const [receipt, setReceipt] = useState<{ id: string; url?: string }>()
+  const [contact, updateContact] = useState(initialContact)
+  const [receipt, setReceipt] = useState<{ reference: string; url?: string }>()
   const activeSubmission = useRef(false)
   const attempt = useRef<{ id: string; fingerprint: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -67,7 +111,8 @@ export function StorefrontCatalog() {
   const categories = query.data?.categories ?? []
   const selectedCategory = categories.find(({ id }) => id === category)
   const categoryProducts = products.filter((product) => product.category_id === selectedCategory?.id)
-  const selectedProduct = products.find(({ id }) => id === productId)
+  const selectedProduct = productSlug ? products.find((product) => product.slug === productSlug) : undefined
+  const productNotFound = Boolean(productSlug && query.isSuccess && !selectedProduct)
   const entries = cart.map((line) => {
     const product = products.find(({ id }) => id === line.productId)
     const variant = product?.variants?.find(({ id }) => id === line.variantId)
@@ -78,8 +123,14 @@ export function StorefrontCatalog() {
   const canCheckout = cart.length > 0 && entries.every(({ price }) => price && price > 0)
   const unitCount = cart.reduce((sum, line) => sum + line.quantity, 0)
 
+  function setContact(next: typeof emptyContact) {
+    updateContact(next)
+    writeDraft(contactKey, next)
+  }
+
   function navigate(next: typeof view) {
     setView(next)
+    writeDraft(viewKey, { view: next })
     setNotice('')
     setError('')
     requestAnimationFrame(() => heading.current?.focus())
@@ -112,11 +163,8 @@ export function StorefrontCatalog() {
     if (activeSubmission.current || !canCheckout) return
     const name = contact.name.trim()
     const phone = contact.phone.trim()
-    const notes = [
-      contact.delivery && 'Entrega preferida: ' + contact.delivery,
-      contact.payment && 'Pago preferido: ' + contact.payment,
-      contact.notes.trim(),
-    ].filter(Boolean).join('\n')
+    const { delivery, payment } = contact
+    const notes = contact.notes.trim()
     if (name.length < 2 || !/^\+?[0-9 ().-]+$/.test(phone) || !/^\d{10,15}$/.test(phone.replace(/\D/g, ''))) {
       setError('Ingresá tu nombre completo y un número de WhatsApp válido con código de área.')
       return
@@ -134,7 +182,7 @@ export function StorefrontCatalog() {
     setBusy(true)
     setError('')
     try {
-      const payload = new TextEncoder().encode(JSON.stringify({ name, phone, notes, lines }))
+      const payload = new TextEncoder().encode(JSON.stringify({ name, phone, notes, lines, delivery, payment }))
       const digest = await crypto.subtle.digest('SHA-256', payload)
       const fingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
       if (!attempt.current) {
@@ -143,10 +191,10 @@ export function StorefrontCatalog() {
       if (attempt.current?.fingerprint !== fingerprint) attempt.current = { id: crypto.randomUUID(), fingerprint }
       try { sessionStorage.setItem(attemptKey, JSON.stringify(attempt.current)) } catch { /* Keep the key in memory. */ }
       const { id } = attempt.current
-      const saved = await createCatalogOrder(id, name, phone, notes, lines)
+      const saved = await createCatalogOrder(id, name, phone, notes, lines, delivery, payment)
       const message = [
         '¡Hola! Armé un pedido en NeonNova 3D.',
-        'Pedido ' + saved.id,
+        'Pedido ' + saved.reference,
         'Cliente: ' + name,
         'WhatsApp: ' + phone,
         '',
@@ -154,15 +202,17 @@ export function StorefrontCatalog() {
           + (line.notes ? '\n  ' + line.notes : '')),
         '',
         'Total: ' + formatMoney(saved.total),
+        ...(delivery ? ['Entrega preferida: ' + delivery] : []),
+        ...(payment ? ['Pago preferido: ' + payment] : []),
         ...(notes ? ['Observaciones: ' + notes] : []),
       ].join('\n')
       const url = whatsappUrl && whatsappUrl + '?text=' + encodeURIComponent(message)
-      setReceipt({ id: saved.id, url })
+      setReceipt({ reference: saved.reference, url })
       saveCart([])
       attempt.current = null
       try { sessionStorage.removeItem(attemptKey) } catch { /* The saved order remains available. */ }
       navigate('done')
-      setContact({ name: '', phone: '', delivery: '', payment: '', notes: '' })
+      setContact(emptyContact)
       void client.invalidateQueries({ queryKey: ['orders'] })
       if (url && whatsappTab && !whatsappTab.closed) whatsappTab.location.replace(url)
     } catch (reason) {
@@ -180,7 +230,7 @@ export function StorefrontCatalog() {
     }
   }
 
-  const title = view === 'cart' ? 'Mi pedido' : view === 'checkout' ? 'Datos del pedido'
+  const title = productNotFound ? 'Producto no encontrado' : view === 'cart' ? 'Mi pedido' : view === 'checkout' ? 'Datos del pedido'
     : view === 'done' ? 'Pedido guardado' : selectedProduct?.name ?? selectedCategory?.name ?? 'Categorías'
 
   return (
@@ -188,11 +238,11 @@ export function StorefrontCatalog() {
       <div className="catalog-header"><StorefrontHeader /></div>
       <main className="shell catalog">
         {view === 'catalog' && (selectedProduct || category) && (
-          <button className="catalog-back" onClick={() => { if (selectedProduct) setProductId(''); else setCategory(''); navigate('catalog') }}>
-            <ArrowLeft size={18} /> {selectedProduct && category ? 'Volver a la categoría' : 'Volver a categorías'}
-          </button>
+          <Link className="catalog-back" to="/catalogo" search={{ categoria: selectedProduct?.category_id }}>
+            <ArrowLeft size={18} /> {selectedProduct ? 'Volver a la categoría' : 'Volver a categorías'}
+          </Link>
         )}
-        {(view === 'cart' || view === 'checkout') && (
+        {!productNotFound && (view === 'cart' || view === 'checkout') && (
           <button className="catalog-back" disabled={busy} onClick={() => navigate(view === 'cart' ? 'catalog' : 'cart')}>
             <ArrowLeft size={18} /> {view === 'cart' ? 'Seguir explorando' : 'Volver al pedido'}
           </button>
@@ -202,8 +252,13 @@ export function StorefrontCatalog() {
         {query.isError && <p role="alert">No se pudo cargar el catálogo. <button onClick={() => void query.refetch()}>Reintentar</button></p>}
         {storageError && <p role="alert">El navegador no pudo actualizar el guardado local del carrito.</p>}
         {error && <p className="catalog-alert" role="alert">{error}</p>}
-        {view === 'catalog' && query.data && (selectedProduct ? (
-          <ProductDetail key={selectedProduct.id} product={selectedProduct} onAdd={addToCart} headingRef={heading} />
+        {productNotFound && <div className="catalog-box catalog-form">
+          <p>El enlace puede ser incorrecto o el producto puede haber dejado de estar publicado.</p>
+          <Link className="button primary" to="/catalogo">Volver al catálogo</Link>
+        </div>}
+        {!productNotFound && view === 'catalog' && query.data && (selectedProduct ? (
+          <ProductDetail key={selectedProduct.id} product={selectedProduct} presentation={presentation}
+            onPresentationChange={onPresentationChange} onAdd={addToCart} headingRef={heading} />
         ) : (
           selectedCategory ? (
             <section className="catalog-products" aria-label="Productos">
@@ -217,9 +272,10 @@ export function StorefrontCatalog() {
                     <div className="catalog-product-body">
                       <h3>{product.name}</h3>
                       <p>{product.available === false ? 'No disponible' : price > 0 ? (prices.length > 1 && new Set(prices).size > 1 ? 'Desde ' : '') + formatMoney(price) : 'A cotizar'}</p>
-                      <button className="button primary" aria-label={'Ver producto: ' + product.name} onClick={() => { setProductId(product.id); setNotice(''); requestAnimationFrame(() => heading.current?.focus()) }}>
+                      {product.slug && <Link className="button primary" aria-label={'Ver producto: ' + product.name}
+                        to="/catalogo/productos/$productSlug" params={{ productSlug: product.slug }}>
                         Ver producto <ArrowRight size={17} aria-hidden="true" />
-                      </button>
+                      </Link>}
                     </div>
                   </article>
                 })}
@@ -230,10 +286,10 @@ export function StorefrontCatalog() {
             <section className="catalog-categories" aria-label="Categorías">
               <div className="catalog-grid">
                 {categories.map((item) => (
-                  <button key={item.id} className="catalog-category" onClick={() => { setCategory(item.id); navigate('catalog') }}>
+                  <Link key={item.id} className="catalog-category" to="/catalogo" search={{ categoria: item.id }}>
                     <ProductImage key={item.image} url={item.image ?? undefined} name="" />
                     <span>{item.name}</span>
-                  </button>
+                  </Link>
                 ))}
               </div>
               {categories.length === 0 && <p>Todavía no hay categorías publicadas.</p>}
@@ -241,7 +297,7 @@ export function StorefrontCatalog() {
           )
         ))}
         {notice && <p role="status" className="catalog-notice">{notice}</p>}
-        {view === 'cart' && (
+        {!productNotFound && view === 'cart' && (
           <section className="catalog-box">
             {!cart.length && <p>Tu carrito está vacío.</p>}
             <ul className="catalog-cart-lines">
@@ -268,7 +324,7 @@ export function StorefrontCatalog() {
             </div>}
           </section>
         )}
-        {view === 'checkout' && (
+        {!productNotFound && view === 'checkout' && (
           <form className="catalog-box catalog-form" onSubmit={submit}>
             <div className="catalog-form-fields">
               <label>Nombre y apellido<input required autoComplete="name" maxLength={100} value={contact.name} disabled={busy} onChange={(event) => setContact({ ...contact, name: event.target.value })} /></label>
@@ -301,17 +357,17 @@ export function StorefrontCatalog() {
           </form>
         )}
         {view === 'done' && receipt && <div className="catalog-box catalog-form">
-          <p>Tu pedido quedó pendiente de confirmación.</p>
-          <small className="break-all">Referencia {receipt.id}</small>
+          <p>Tu pedido se creó exitosamente</p>
+          <small className="break-all">Referencia {receipt.reference}</small>
           {receipt.url && <><p>Enviá el mensaje en WhatsApp para que podamos coordinar.</p><a className="button primary" href={receipt.url} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a></>}
-          <button className="catalog-back" onClick={() => { setProductId(''); setCategory(''); navigate('catalog') }}>Volver a categorías</button>
+          <Link className="catalog-back" to="/catalogo" search={{ categoria: undefined }} onClick={() => navigate('catalog')}>Volver a categorías</Link>
         </div>}
       </main>
       <footer className="shell footer home-footer">
         <span>© NeonNova 3D</span>
         <Link to="/" hash="como-pedir">Cómo hacer un pedido</Link>
       </footer>
-      {view === 'catalog' && unitCount > 0 && (
+      {!productNotFound && view === 'catalog' && unitCount > 0 && (
         <div className="catalog-cart-bar"><div className="shell catalog-actions">
           <button className="button primary" onClick={() => navigate('cart')}><ShoppingBag size={18} aria-hidden="true" /> <span>Ver mi pedido ({unitCount})</span></button>
           <strong>{formatMoney(total)}</strong>
@@ -321,10 +377,31 @@ export function StorefrontCatalog() {
   )
 }
 
-function ProductDetail({ product, onAdd, headingRef }: { product: CatalogProduct; onAdd: (line: CartLine) => void; headingRef: Ref<HTMLHeadingElement> }) {
-  const [variantId, setVariantId] = useState('')
-  const [quantity, setQuantity] = useState(1)
-  const [notes, setNotes] = useState('')
+function ProductDetail({ product, presentation, onPresentationChange, onAdd, headingRef }: {
+  product: CatalogProduct
+  presentation?: string
+  onPresentationChange?: (value?: string) => void
+  onAdd: (line: CartLine) => void
+  headingRef: Ref<HTMLHeadingElement>
+}) {
+  const draftKey = cartKey + '.product.' + product.id
+  const [{ quantity, notes }, setDraft] = useState(() => {
+    const saved = readDraft(draftKey)
+    return {
+      quantity: typeof saved.quantity === 'string' && /^\d*$/.test(saved.quantity) ? saved.quantity : '1',
+      notes: typeof saved.notes === 'string' ? saved.notes.slice(0, 150) : '',
+    }
+  })
+  const variants = product.variants ?? []
+  const variantId = variants.find((variant) => matchesIdentifier(variant, presentation))?.id
+    ?? (variants.length === 1 ? variants[0].id : '')
+  const units = Number(quantity)
+
+  function updateDraft(next: { quantity: string; notes: string }) {
+    setDraft(next)
+    writeDraft(draftKey, next)
+  }
+
   const [imageIndex, setImageIndex] = useState(0)
   const images = productImages(product)
   const price = productPrice(product, variantId)
@@ -352,17 +429,26 @@ function ProductDetail({ product, onAdd, headingRef }: { product: CatalogProduct
         ) : (
           <form className="catalog-form" onSubmit={(event) => {
             event.preventDefault()
-            if (price && Number.isInteger(quantity) && quantity >= 1 && quantity <= 99) onAdd({ productId: product.id, variantId, quantity, notes: notes.trim() })
+            if (price && Number.isInteger(units) && units >= 1 && units <= 99) onAdd({ productId: product.id, variantId, quantity: units, notes: notes.trim() })
           }}>
             <div className="catalog-form-fields">
-              {!!product.variants?.length && <label>Presentación<select required value={variantId} onChange={(event) => setVariantId(event.target.value)}>
-                <option value="">Elegí una presentación</option>
-                {product.variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name} · {formatMoney(variant.price)}</option>)}
-              </select></label>}
-              <label>Cantidad<input required type="number" min={1} max={99} value={Number.isNaN(quantity) ? '' : quantity} onChange={(event) => setQuantity(event.target.valueAsNumber)} /></label>
+              {variants.length > 1 && <label>Presentación
+                <span className="catalog-select">
+                  <select required value={variantId} onChange={(event) => {
+                    const next = variants.find(({ id }) => id === event.target.value)
+                    onPresentationChange?.(next ? publicIdentifier(next) : undefined)
+                  }}>
+                    <option value="">Elegí una presentación</option>
+                    {variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.name}</option>)}
+                  </select>
+                  <ChevronDown size={17} aria-hidden="true" />
+                </span>
+              </label>}
+              <label>Cantidad<input required type="number" min={1} max={99} value={quantity}
+                onChange={(event) => updateDraft({ quantity: event.target.value, notes })} /></label>
             </div>
-            <label>Observaciones del producto (opcional)<textarea rows={2} maxLength={150} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
-            <button className="button primary" disabled={!price || !quantity}>Agregá al carrito</button>
+            <label>Observaciones del producto (opcional)<textarea rows={2} maxLength={150} value={notes} onChange={(event) => updateDraft({ quantity, notes: event.target.value })} /></label>
+            <button className="button primary" disabled={!price || !Number.isInteger(units) || units < 1 || units > 99}>Agregá al carrito</button>
           </form>
         )}
       </div>

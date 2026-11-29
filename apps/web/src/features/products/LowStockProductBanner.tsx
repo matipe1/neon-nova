@@ -1,34 +1,11 @@
-interface LowStockProductBannerProps {
-  lowStockCount: number;
-}
+import { TriangleAlert } from 'lucide-react'
 
-export const LowStockProductBanner = ({ lowStockCount }: LowStockProductBannerProps) => {
-  if (lowStockCount === 0) return null;
-
+export function LowStockProductBanner({ lowStockCount }: { lowStockCount: number }) {
+  if (lowStockCount === 0) return null
   return (
-    <div
-      style={{
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        border: '1px solid rgba(239, 68, 68, 0.3)',
-        borderRadius: '12px',
-        padding: '16px 20px',
-        marginBottom: '24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        color: '#fca5a5',
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <span style={{ fontSize: '20px' }}>⚠️</span>
-        <div>
-          <strong style={{ color: '#f87171', fontSize: '15px', display: 'block' }}>
-            Atención: Tienes {lowStockCount} producto(s) con stock crítico
-          </strong>
-        </div>
-      </div>
+    <div className="mb-6 flex items-center gap-2.5 rounded-xl border border-red-900/70 bg-red-950/35 px-4 py-3 text-sm font-medium text-red-300">
+      <TriangleAlert size={17} className="shrink-0" aria-hidden="true" />
+      <span>{lowStockCount === 1 ? '1 producto con stock bajo' : lowStockCount + ' productos con stock bajo'}</span>
     </div>
-  );
-};
-
-export default LowStockProductBanner;
+  )
+}

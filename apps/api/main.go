@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
@@ -32,6 +33,25 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if databaseURL := os.Getenv("DATABASE_URL"); databaseURL != "" {
+		dbCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+
+		pool, err := pgxpool.New(dbCtx, databaseURL)
+		if err != nil {
+			cancel()
+			log.Fatal("configuración de PostgreSQL inválida")
+		}
+		defer pool.Close()
+
+		err = pool.Ping(dbCtx)
+		cancel()
+		if err != nil {
+			log.Fatal("no se pudo conectar a PostgreSQL")
+		}
+
+		log.Print("PostgreSQL conectado")
+	}
 
 	server := echo.StartConfig{
 		Address:         ":" + port,

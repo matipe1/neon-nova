@@ -47,7 +47,7 @@ func createSession(c *echo.Context, queries *db.Queries, subject string) error {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
-	return c.NoContent(http.StatusNoContent)
+	return c.Redirect(http.StatusSeeOther, "/panel")
 }
 
 func currentSession(c *echo.Context, queries *db.Queries, adminSubject string) error {

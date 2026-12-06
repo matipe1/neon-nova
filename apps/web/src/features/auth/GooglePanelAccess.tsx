@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import AppLayout from '@/components/layout/AppLayout'
 import { GoogleSignIn } from './GoogleSignIn'
 import logo from '../storefront/logo.png'
 
@@ -18,7 +19,7 @@ async function getPanelSession(signal: AbortSignal) {
   return session.role === 'admin' ? 'admin' : 'forbidden'
 }
 
-export function GooglePanelAccess({ children }: { children?: ReactNode }) {
+export function GooglePanelAccess({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const session = useQuery({
     queryKey: sessionQueryKey,
@@ -53,22 +54,24 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
     }
   }
 
-  if (children && session.data === 'admin' && !session.isError) {
+  if (session.data === 'admin' && !session.isError) {
     return (
-      <main className="min-h-svh bg-zinc-950 p-5 text-zinc-100 sm:p-8">
-        <nav className="mb-6 flex items-center justify-between gap-4">
-          <Link className="underline" to="/panel">Panel de Neon Nova</Link>
-          <button type="button" className="underline" onClick={signOut} disabled={busy}>
+      <AppLayout>
+        <div className="flex items-center justify-end gap-4 border-b border-zinc-800 bg-zinc-950 px-5 py-2 text-sm text-zinc-100">
+          {logoutError && <p role="alert">{logoutError}</p>}
+          <button
+            className="rounded-md px-3 py-2 hover:bg-zinc-800 disabled:opacity-60"
+            type="button"
+            onClick={signOut}
+            disabled={busy}
+          >
             {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}
           </button>
-        </nav>
-        {logoutError && <p className="mb-4" role="alert">{logoutError}</p>}
+        </div>
         {children}
-      </main>
+      </AppLayout>
     )
   }
-
-  const title = session.data === 'admin' ? 'Panel de Neon Nova' : 'Acceso al panel'
 
   return (
     <main className="grid min-h-svh place-items-center bg-[#f5efe5] px-5 py-10 text-[#21192a] [color-scheme:light] [font-family:'Avenir_Next',Avenir,system-ui,sans-serif]">
@@ -77,7 +80,7 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
         aria-labelledby="google-panel-title"
       >
         <img src={logo} alt="NeonNova 3D" width="44" height="44" className="mb-5 rounded-full" />
-        <h1 className="text-3xl font-bold tracking-tight" id="google-panel-title">{title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight" id="google-panel-title">Acceso al panel</h1>
 
         <div className="mt-5 space-y-4">
           {session.isPending && <p role="status">Comprobando sesión…</p>}
@@ -89,20 +92,9 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
               </button>
             </>
           )}
-          {session.data === 'admin' && (
-            <div className="space-y-2">
-              <Link className="block underline" to="/orders">Ver pedidos y solicitudes</Link>
-              <Link className="block underline" to="/inventory/products">Administrar catálogo</Link>
-              <Link className="block underline" to="/customers">Ver clientes</Link>
-              <Link className="block underline" to="/finances">Ver finanzas</Link>
-              <Link className="block underline" to="/calculator">Abrir calculadora</Link>
-              <Link className="block underline" to="/inventory/filaments">Filamentos</Link>
-              <Link className="block underline" to="/inventory/supplies">Insumos</Link>
-            </div>
-          )}
           {session.data === 'signed-out' && <GoogleSignIn />}
           {session.data === 'forbidden' && <p>Esta cuenta no tiene acceso al panel.</p>}
-          {(session.data === 'admin' || session.data === 'forbidden') && (
+          {session.data === 'forbidden' && (
             <button
               className="rounded-lg bg-[#6935db] px-4 py-2.5 font-semibold text-white disabled:opacity-60"
               type="button"

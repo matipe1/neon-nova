@@ -25,7 +25,7 @@ function RootLayout() {
   if (railwayPanel) {
     return (
       <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <GooglePanelAccess>{normalizedPath === '/panel' ? null : <Outlet />}</GooglePanelAccess>
+        <GooglePanelAccess><Outlet /></GooglePanelAccess>
       </Suspense>
     )
   }

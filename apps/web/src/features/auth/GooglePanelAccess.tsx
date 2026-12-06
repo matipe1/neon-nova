@@ -56,18 +56,19 @@ export function GooglePanelAccess({ children }: { children: ReactNode }) {
 
   if (session.data === 'admin' && !session.isError) {
     return (
-      <AppLayout>
-        <div className="flex items-center justify-end gap-4 border-b border-zinc-800 bg-zinc-950 px-5 py-2 text-sm text-zinc-100">
-          {logoutError && <p role="alert">{logoutError}</p>}
+      <AppLayout account={
+        <>
           <button
-            className="rounded-md px-3 py-2 hover:bg-zinc-800 disabled:opacity-60"
+            className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-zinc-800 disabled:opacity-60"
             type="button"
             onClick={signOut}
             disabled={busy}
           >
             {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}
           </button>
-        </div>
+          {logoutError && <p className="px-3 pb-2 text-sm text-red-300" role="alert">{logoutError}</p>}
+        </>
+      }>
         {children}
       </AppLayout>
     )

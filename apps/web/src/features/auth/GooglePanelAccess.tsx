@@ -37,6 +37,7 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
       if (!response.ok) throw new Error('No pudimos confirmar el cierre.')
       await queryClient.cancelQueries({ queryKey: ['railway-orders'] })
       queryClient.removeQueries({ queryKey: ['railway-orders'] })
+      queryClient.removeQueries({ queryKey: ['inventory-products'] })
       await session.refetch()
     } catch {
       setLogoutError('No pudimos confirmar el cierre de sesión. Intentá de nuevo.')
@@ -82,7 +83,10 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
             </>
           )}
           {session.data === 'admin' && (
-            <Link className="block underline" to="/orders">Ver pedidos y solicitudes</Link>
+            <div className="space-y-2">
+              <Link className="block underline" to="/orders">Ver pedidos y solicitudes</Link>
+              <Link className="block underline" to="/inventory/products">Administrar catálogo</Link>
+            </div>
           )}
           {session.data === 'signed-out' && <GoogleSignIn />}
           {session.data === 'forbidden' && <p>Esta cuenta no tiene acceso al panel.</p>}

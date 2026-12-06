@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useInventory } from '@/features/products/catalogData'
 import { useQueryClient } from '@tanstack/react-query'
 
 const fieldClass = 'block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100'
@@ -74,6 +75,8 @@ const emptyLine: BudgetLine = { item_name: '', quantity: 1, unit_sale_price: '' 
 export function RailwayBudgetForm({ order }: {
   order?: { id: string; version: number; internal_notes: string | null; items: BudgetLine[] }
 }) {
+  const inventory = useInventory()
+  const products = inventory.data?.products.filter((product) => !product.archived_at) ?? []
   const [lines, setLines] = useState<BudgetLine[]>(order?.items.length ? order.items : [emptyLine])
   const writer = useOrderWrite()
   const requestID = useRequestID()
@@ -121,6 +124,38 @@ export function RailwayBudgetForm({ order }: {
         {lines.map((line, index) => (
           <fieldset key={index} className="grid gap-3 rounded-lg border border-zinc-800 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
             <legend className="px-1">Ítem {index + 1}</legend>
+            <div className="grid gap-3 sm:col-span-4 sm:grid-cols-2">
+              <label>Producto
+                <select className={fieldClass} value={line.product_id ?? ''} onChange={(event) => {
+                  const product = products.find(({ id }) => id === event.target.value)
+                  const variant = product?.variants?.[0]
+                  change(index, { product_id: product?.id, variant_id: variant?.id,
+                    ...(product ? { item_name: variant ? product.name + ' · ' + variant.name : product.name,
+                      unit_sale_price: String(variant?.price ?? product.sale_price) } : {}) })
+                }}>
+                  <option value="">Ítem personalizado</option>
+                  {line.product_id && !products.some(({ id }) => id === line.product_id) &&
+                    <option value={line.product_id}>{line.item_name}</option>}
+                  {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+                </select>
+              </label>
+              {products.find(({ id }) => id === line.product_id)?.variants?.length ? (
+                <label>Presentación
+                  <select className={fieldClass} value={line.variant_id ?? ''} onChange={(event) => {
+                    const product = products.find(({ id }) => id === line.product_id)
+                    const variant = product?.variants?.find(({ id }) => id === event.target.value)
+                    if (product && variant) change(index, {
+                      variant_id: variant.id, item_name: product.name + ' · ' + variant.name, unit_sale_price: String(variant.price),
+                    })
+                  }}>
+                    <option value="">Elegí una presentación</option>
+                    {products.find(({ id }) => id === line.product_id)?.variants?.map((variant) => (
+                      <option key={variant.id} value={variant.id}>{variant.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
             <label>Descripción<input className={fieldClass} required maxLength={240} value={line.item_name} onChange={(event) => change(index, { item_name: event.target.value })} /></label>
             <label>Cantidad<input className={fieldClass} required type="number" min="1" max="99" value={line.quantity || ''} onChange={(event) => change(index, { quantity: Number(event.target.value) })} /></label>
             <label>Precio unitario<input className={fieldClass} required inputMode="decimal" value={line.unit_sale_price} onChange={(event) => change(index, { unit_sale_price: event.target.value.replace(',', '.') })} /></label>

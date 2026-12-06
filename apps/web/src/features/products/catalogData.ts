@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { storefrontApiUrl } from '@/features/storefront/storefrontApi'
 import { demoMode } from '@/lib/demoMode'
+import { panelRequest, panelWrite, railwayPanel } from '@/lib/panelApi'
 import { supabase } from '@/lib/supabase'
 import type { Product, ProductVariant } from '@/types/domain'
 
@@ -59,6 +60,7 @@ export function productUnitCost(product: Product, variant?: ProductVariant) {
 
 export async function listInventory(): Promise<Inventory> {
   if (demoMode) return readDemo()
+  if (railwayPanel) return panelRequest<Inventory>('/catalog')
   const [categories, products] = await Promise.all([
     supabase.from('nn_categories').select('*').order('name'),
     supabase.from('nn_products').select('id, slug, category_id, published, data').order('id'),
@@ -120,6 +122,18 @@ export async function saveProduct(product: Product, previous?: Product) {
       { ...data, id, slug: current?.slug ?? slug ?? nameKey, category_id, published: row.published }] })
     return
   }
+  if (railwayPanel) {
+    const stock = [
+      { variant_id: '', available: product.stock_quantity, expected: previous?.stock_quantity ?? 0 },
+      ...(product.variants ?? []).map((variant) => ({
+        variant_id: variant.id, available: variant.stock_quantity ?? 0,
+        expected: previous?.variants?.find(({ id }) => id === variant.id)?.stock_quantity ?? 0,
+      })),
+    ].filter(({ available, expected }) => available !== expected)
+    return panelWrite<void>('/catalog/products/' + encodeURIComponent(id), 'PUT', {
+      ...row, expected_at: previous?.updated_at ?? null, create: !previous, stock,
+    })
+  }
   const table = supabase.from('nn_products')
   const result = previous
     ? await table.update(row).eq('id', id).eq('data->>updated_at', previous.updated_at).select('id').single()
@@ -138,6 +152,7 @@ export async function saveCategory(category: Category) {
     writeDemo({ ...inventory, categories: [...inventory.categories.filter(({ id }) => id !== category.id), category] })
     return
   }
+  if (railwayPanel) return panelWrite<void>('/catalog/categories/' + encodeURIComponent(category.id), 'PUT', category)
   const result = await supabase.from('nn_categories').upsert(category)
   if (result.error) throw result.error
 }
@@ -154,6 +169,7 @@ export async function deleteCategory(id: string) {
     return
   }
 
+  if (railwayPanel) return panelWrite<void>('/catalog/categories/' + encodeURIComponent(id), 'DELETE')
   const { error } = await supabase.from('nn_categories').delete().eq('id', id).select('id').single()
   if (error) throw error
 }

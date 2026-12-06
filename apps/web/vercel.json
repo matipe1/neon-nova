@@ -12,6 +12,12 @@
       "has": [{ "type": "host", "value": "neon-nova.vercel.app" }],
       "destination": "https://kind-courtesy-pre-production.up.railway.app/api/admin/orders/:path*"
     },
+    {
+      "source": "/api/admin/catalog/:path*",
+      "has": [{ "type": "host", "value": "neon-nova.vercel.app" }],
+      "destination": "https://kind-courtesy-pre-production.up.railway.app/api/admin/catalog/:path*"
+    },
+    { "source": "/inventory/products/:path*", "destination": "/index.html" },
     { "source": "/orders/:path*", "destination": "/index.html" },
     { "source": "/catalogo/:path*", "destination": "/index.html" },
     { "source": "/panel", "destination": "/index.html" }

@@ -80,6 +80,7 @@ func main() {
 			}
 
 			registerOrders(e, pool, queries, adminSubject, webOrigin)
+			registerAdminCatalog(e, pool, queries, adminSubject, webOrigin)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -117,4 +118,16 @@ func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, 
 	canCollect := auth.RequirePermission(sessions, adminSubject, grants, "orders:payments:write")
 	e.POST("/api/admin/orders/:orderId/payments", orders.RecordPayment(queries, false), canCollect, auth.RequireOrigin(webOrigin))
 	e.POST("/api/admin/orders/:orderId/payments/:paymentId/refunds", orders.RecordPayment(queries, true), canCollect, auth.RequireOrigin(webOrigin))
+}
+
+func registerAdminCatalog(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, origin string) {
+	queries := db.New(pool)
+	grants := map[string]bool{"catalog:read": true, "catalog:write": true}
+	read := auth.RequirePermission(sessions, adminSubject, grants, "catalog:read")
+	write := auth.RequirePermission(sessions, adminSubject, grants, "catalog:write")
+	originCheck := auth.RequireOrigin(origin)
+	e.GET("/api/admin/catalog", catalog.ListAdmin(queries), read)
+	e.PUT("/api/admin/catalog/products/:productId", catalog.SaveProduct(queries), write, originCheck)
+	e.PUT("/api/admin/catalog/categories/:categoryId", catalog.SaveCategory(queries), write, originCheck)
+	e.DELETE("/api/admin/catalog/categories/:categoryId", catalog.DeleteCategory(queries), write, originCheck)
 }

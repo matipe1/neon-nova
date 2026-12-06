@@ -50,6 +50,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 
 	router := echo.New()
 	registerOrders(router, pool, authdb.New(pool), subject, "https://panel.example")
+	registerAdminCatalog(router, pool, authdb.New(pool), subject, "https://panel.example")
 	get := func(path, session string, status int) []byte {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -184,5 +185,40 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	body = get("/api/admin/orders/"+requestID, token, http.StatusOK)
 	if !strings.Contains(string(body), `"balance":"95.00"`) {
 		t.Fatalf("saldo inesperado: %s", body)
+	}
+	get("/api/admin/catalog", "", http.StatusUnauthorized)
+	get("/api/admin/catalog", token, http.StatusOK)
+	const categoryID = "11111111-2222-4333-8444-555555555580"
+	const productID = "orders-admin-product"
+	defer exec("DELETE FROM nn_categories WHERE id = $1", categoryID)
+	defer exec("DELETE FROM nn_products WHERE id = $1", productID)
+	defer exec("DELETE FROM nn_finished_stock WHERE product_id = $1", productID)
+	putCatalog := func(path, payload string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/api/admin/catalog/"+path, strings.NewReader(payload))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("catálogo: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	putCatalog("categories/"+categoryID, `{"id":"`+categoryID+`","name":"Prueba","published":true}`, http.StatusNoContent)
+	product := `{"id":"` + productID + `","category_id":"` + categoryID + `","create":true,"published":true,
+		"data":{"name":"Árbol de prueba","sale_price":150,"fulfillment":"STOCK_ONLY","variants":[]},
+		"stock":[{"variant_id":"","available":3,"expected":0}]}`
+	putCatalog("products/"+productID, product, http.StatusNoContent)
+	body = get("/api/admin/catalog", token, http.StatusOK)
+	var catalog struct {
+		Products []struct {
+			ID            string
+			Slug          string
+			StockQuantity int `json:"stock_quantity"`
+		}
+	}
+	if err := json.Unmarshal(body, &catalog); err != nil || len(catalog.Products) == 0 ||
+		catalog.Products[0].ID != productID || catalog.Products[0].Slug != "arbol-de-prueba" || catalog.Products[0].StockQuantity != 3 {
+		t.Fatalf("catálogo administrativo inesperado: %s", body)
 	}
 }

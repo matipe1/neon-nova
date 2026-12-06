@@ -13,7 +13,11 @@ export interface SupplyComponent {
   quantity_required: number;
 }
 
+export type Fulfillment = 'MADE_TO_ORDER' | 'STOCK_ONLY'
+
 export interface ProductVariant {
+  fulfillment?: Fulfillment
+  stock_quantity?: number
   unit_cost?: number | null;
   id: string;
   name: string;
@@ -21,6 +25,7 @@ export interface ProductVariant {
 }
 
 export interface Product {
+  fulfillment?: Fulfillment
   slug?: string
   archived_at?: string | null;
   published?: boolean;

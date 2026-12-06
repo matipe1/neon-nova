@@ -1,3 +1,4 @@
+import { railwayPanel } from '@/lib/panelApi'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -154,6 +155,7 @@ function ProductForm({ initial, categories }: { initial?: Product; categories: C
         <div className="divide-y divide-zinc-800">
           {(variants.length ? variants : [{ id: 'base', name: '', unit_cost: draft.unit_cost, price: draft.sale_price }]).map((row, index) => {
             const isBase = row.id === 'base'
+            const variant = variants.find(({ id }) => id === row.id)
             const unitCost = productUnitCost(draft, row)
             const name = isBase ? 'producto' : row.name.trim() || 'presentación ' + (index + 1)
             const suggestion = suggestions[row.id]
@@ -174,6 +176,24 @@ function ProductForm({ initial, categories }: { initial?: Product; categories: C
                     aria-label={'Quitar ' + name} title={'Quitar ' + name} onClick={() => removeVariant(row.id)}><X size={17} aria-hidden="true" /></button>}
                 </div>
               </div>
+              {railwayPanel && variant && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="text-sm">Modalidad de esta presentación
+                    <select className={field} value={variant.fulfillment ?? ''} onChange={(event) => {
+                      const value = event.currentTarget.value
+                      changeVariant(variant.id, { fulfillment: value === 'STOCK_ONLY' || value === 'MADE_TO_ORDER' ? value : undefined })
+                    }}>
+                      <option value="">Usar modalidad del producto</option>
+                      <option value="MADE_TO_ORDER">Fabricación a pedido</option>
+                      <option value="STOCK_ONLY">Solo con stock de la presentación</option>
+                    </select>
+                  </label>
+                  {variant.fulfillment === 'STOCK_ONLY' && <label className="text-sm">Unidades disponibles
+                    <input className={field} type="number" min={0} step={1} value={variant.stock_quantity ?? 0}
+                      onChange={(event) => changeVariant(variant.id, { stock_quantity: Number(event.currentTarget.value) })} />
+                  </label>}
+                </div>
+              )}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <span className="text-zinc-400">Ganancia por unidad <strong className="text-zinc-200">{unitCost == null || row.price <= 0 ? 'Por calcular' : money.format(row.price - unitCost)}</strong></span>
                 {suggestion !== undefined && <>
@@ -201,6 +221,13 @@ function ProductForm({ initial, categories }: { initial?: Product; categories: C
         </section>
         <section className={box} aria-labelledby="product-stock-title">
           <h2 id="product-stock-title" className={heading}>Stock interno</h2>
+          {railwayPanel && <label className="mb-3 block text-sm">Modalidad de venta
+            <select className={field} value={draft.fulfillment ?? 'MADE_TO_ORDER'}
+              onChange={(event) => change({ fulfillment: event.currentTarget.value === 'STOCK_ONLY' ? 'STOCK_ONLY' : 'MADE_TO_ORDER' })}>
+              <option value="MADE_TO_ORDER">Fabricación a pedido</option>
+              <option value="STOCK_ONLY">Solo con stock</option>
+            </select>
+          </label>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Unidades terminadas<input type="number" min={0} step={1} className={field + numeric} value={draft.stock_quantity}
               onChange={(event) => change({ stock_quantity: Number(event.currentTarget.value) })} /></label>

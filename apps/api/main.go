@@ -21,6 +21,8 @@ import (
 	checkoutdb "github.com/matipe1/neon-nova/apps/api/internal/checkout/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/customers"
 	customersdb "github.com/matipe1/neon-nova/apps/api/internal/customers/db"
+	"github.com/matipe1/neon-nova/apps/api/internal/inventory"
+	inventorydb "github.com/matipe1/neon-nova/apps/api/internal/inventory/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/orders"
 	ordersdb "github.com/matipe1/neon-nova/apps/api/internal/orders/db"
 )
@@ -84,6 +86,7 @@ func main() {
 			registerOrders(e, pool, queries, adminSubject, webOrigin)
 			registerAdminCatalog(e, pool, queries, adminSubject, webOrigin)
 			registerCustomers(e, pool, queries, adminSubject, webOrigin)
+			registerInventory(e, pool, queries, adminSubject, webOrigin)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -146,4 +149,16 @@ func registerCustomers(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Querie
 	e.POST("/api/admin/customers", customers.Save(queries, true), write, checkOrigin)
 	e.PUT("/api/admin/customers/:customerId", customers.Save(queries, false), write, checkOrigin)
 	e.PATCH("/api/admin/customers/:customerId/archive", customers.Archive(queries), write, checkOrigin)
+}
+
+func registerInventory(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, origin string) {
+	queries := inventorydb.New(pool)
+	grants := map[string]bool{"inventory:read": true, "inventory:write": true}
+	read := auth.RequirePermission(sessions, adminSubject, grants, "inventory:read")
+	write := auth.RequirePermission(sessions, adminSubject, grants, "inventory:write")
+	checkOrigin := auth.RequireOrigin(origin)
+	e.GET("/api/admin/inventory/:kind", inventory.List(queries), read)
+	e.PUT("/api/admin/inventory/:kind/:materialId", inventory.Save(queries), write, checkOrigin)
+	e.PATCH("/api/admin/inventory/:kind/:materialId/stock", inventory.Adjust(queries), write, checkOrigin)
+	e.DELETE("/api/admin/inventory/:kind/:materialId", inventory.Archive(queries), write, checkOrigin)
 }

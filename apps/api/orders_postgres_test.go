@@ -52,6 +52,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	registerOrders(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerAdminCatalog(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerCustomers(router, pool, authdb.New(pool), subject, "https://panel.example")
+	registerInventory(router, pool, authdb.New(pool), subject, "https://panel.example")
 	get := func(path, session string, status int) []byte {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -239,4 +240,30 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	}
 	createCustomer("+54 9 3511234599", http.StatusCreated)
 	createCustomer("3511234599", http.StatusConflict)
+	const materialID = "11111111-2222-4333-8444-555555555590"
+	defer exec("DELETE FROM nn_materials WHERE id = $1", materialID)
+	writeMaterial := func(method, suffix, body string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/admin/inventory/supplies/"+materialID+suffix, strings.NewReader(body))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("inventario: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	get("/api/admin/inventory/supplies", "", http.StatusUnauthorized)
+	writeMaterial(http.MethodPut, "", `{"name":"Imanes","unit":"unit","cost":10,"stock":5,"low_stock":1}`, http.StatusNoContent)
+	body = get("/api/admin/inventory/supplies", token, http.StatusOK)
+	var materials []struct {
+		ID        string
+		UpdatedAt string `json:"updated_at"`
+	}
+	if err := json.Unmarshal(body, &materials); err != nil || len(materials) != 1 {
+		t.Fatalf("inventario: %s", body)
+	}
+	adjust := `{"expected_at":"` + materials[0].UpdatedAt + `","delta":-3}`
+	writeMaterial(http.MethodPatch, "/stock", adjust, http.StatusNoContent)
+	writeMaterial(http.MethodPatch, "/stock", adjust, http.StatusConflict)
 }

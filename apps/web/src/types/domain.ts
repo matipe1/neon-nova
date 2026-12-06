@@ -48,6 +48,7 @@ export interface Product {
 }
 
 export interface Supply {
+  updated_at?: string
   id: string;
   name: string;
   unit_cost: number;
@@ -58,6 +59,7 @@ export interface Supply {
 }
 
 export interface Filament {
+  updated_at?: string
   id: string;
   brand: string;
   type: string;

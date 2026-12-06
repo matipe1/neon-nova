@@ -1,3 +1,5 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { panelRequest, panelWrite, railwayPanel } from '@/lib/panelApi'
 import { useState } from 'react';
 import type { Filament, Supply } from '@/types/domain';
 import { FilamentTable } from './FilamentTable';
@@ -78,8 +80,31 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
   const [activeTab] = useState<'filaments' | 'supplies'>(initialTab);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [filaments, setFilaments] = useState<Filament[]>(initialFilaments);
-  const [supplies, setSupplies] = useState<Supply[]>(initialSupplies);
+  const [localFilaments, setFilaments] = useState<Filament[]>(initialFilaments);
+  const [localSupplies, setSupplies] = useState<Supply[]>(initialSupplies);
+  const client = useQueryClient()
+  const [writeError, setWriteError] = useState('')
+  const remoteFilaments = useQuery({
+    queryKey: ['railway-inventory', 'filaments'], enabled: railwayPanel,
+    queryFn: () => panelRequest<Filament[]>('/inventory/filaments'),
+  })
+  const remoteSupplies = useQuery({
+    queryKey: ['railway-inventory', 'supplies'], enabled: railwayPanel,
+    queryFn: () => panelRequest<Supply[]>('/inventory/supplies'),
+  })
+  const filaments = railwayPanel ? remoteFilaments.data ?? [] : localFilaments
+  const supplies = railwayPanel ? remoteSupplies.data ?? [] : localSupplies
+
+  async function write(path: string, method: string, data?: object) {
+    setWriteError('')
+    try {
+      await panelWrite('/inventory/' + path, method, data)
+    } catch (cause) {
+      setWriteError(cause instanceof Error ? cause.message : 'No se pudo actualizar el inventario.')
+    } finally {
+      await client.invalidateQueries({ queryKey: ['railway-inventory'] })
+    }
+  }
 
   // Estados de Modales
   const [isFilamentModalOpen, setIsFilamentModalOpen] = useState(false);
@@ -90,6 +115,11 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
 
   // --- Handlers Filamentos ---
   const handleSaveFilament = (savedItem: Filament) => {
+    if (railwayPanel) return void write('filaments/' + savedItem.id, 'PUT', {
+      brand: savedItem.brand, type: savedItem.type, color: savedItem.color,
+      cost: savedItem.cost_per_gram, stock: savedItem.stock_grams, low_stock: savedItem.min_stock_alert,
+      expected_at: editingFilament?.updated_at,
+    })
     setFilaments((prev) => {
       const exists = prev.some((f) => f.id === savedItem.id);
       if (exists) {
@@ -101,11 +131,15 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
 
   const handleDeleteFilament = (id: string) => {
     if (confirm('¿Estás seguro de eliminar esta bobina de filamento?')) {
+      if (railwayPanel) return void write('filaments/' + id, 'DELETE')
       setFilaments((prev) => prev.filter((f) => f.id !== id));
     }
   };
 
   const handleAdjustFilamentStock = (id: string, deltaGrams: number) => {
+    if (railwayPanel) return void write('filaments/' + id + '/stock', 'PATCH', {
+      delta: deltaGrams, expected_at: filaments.find((item) => item.id === id)?.updated_at,
+    })
     setFilaments((prev) =>
       prev.map((f) => {
         if (f.id !== id) return f;
@@ -117,6 +151,11 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
 
   // --- Handlers Insumos ---
   const handleSaveSupply = (savedItem: Supply) => {
+    if (railwayPanel) return void write('supplies/' + savedItem.id, 'PUT', {
+      name: savedItem.name, unit: savedItem.unit_of_measure,
+      cost: savedItem.unit_cost, stock: savedItem.stock_quantity, low_stock: savedItem.min_stock_alert,
+      expected_at: editingSupply?.updated_at,
+    })
     setSupplies((prev) => {
       const exists = prev.some((s) => s.id === savedItem.id);
       if (exists) {
@@ -128,11 +167,15 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
 
   const handleDeleteSupply = (id: string) => {
     if (confirm('¿Estás seguro de eliminar este insumo?')) {
+      if (railwayPanel) return void write('supplies/' + id, 'DELETE')
       setSupplies((prev) => prev.filter((s) => s.id !== id));
     }
   };
 
   const handleAdjustSupplyStock = (id: string, deltaQty: number) => {
+    if (railwayPanel) return void write('supplies/' + id + '/stock', 'PATCH', {
+      delta: deltaQty, expected_at: supplies.find((item) => item.id === id)?.updated_at,
+    })
     setSupplies((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
@@ -212,6 +255,9 @@ export const InventoryManager = ({ initialTab = 'filaments' }: InventoryManagerP
         </button>
       </div>
 
+      {writeError && <p role="alert" className="my-3 text-red-300">{writeError}</p>}
+      {railwayPanel && (remoteFilaments.isError || remoteSupplies.isError) && <p role="alert">No se pudo consultar el inventario.</p>}
+      {railwayPanel && (remoteFilaments.isPending || remoteSupplies.isPending) && <p role="status">Cargando inventario…</p>}
       {/* Banner de Stock Crítico */}
       <LowStockAlertBanner
         lowStockFilamentsCount={lowStockFilamentsCount}

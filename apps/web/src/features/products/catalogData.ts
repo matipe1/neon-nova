@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { storefrontApiUrl } from '@/features/storefront/storefrontApi'
+import { storefrontEndpoint } from '@/features/storefront/storefrontApi'
 import { demoMode } from '@/lib/demoMode'
 import { panelRequest, panelWrite, railwayPanel } from '@/lib/panelApi'
 import { supabase } from '@/lib/supabase'
@@ -82,8 +82,9 @@ export async function listCatalog(): Promise<Catalog> {
       variants: variants?.map(({ id, name, price }) => ({ id, name, price })),
     })) }
   }
-  if (storefrontApiUrl) {
-    const response = await fetch(storefrontApiUrl + '/api/catalog')
+  const endpoint = storefrontEndpoint('/api/catalog')
+  if (endpoint) {
+    const response = await fetch(endpoint)
     if (!response.ok) throw new Error('CATALOG_UNAVAILABLE')
     const catalog: Catalog = await response.json()
     return {

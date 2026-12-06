@@ -35,6 +35,8 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error('No pudimos confirmar el cierre.')
+      await queryClient.cancelQueries({ queryKey: sessionQueryKey })
+      queryClient.setQueryData(sessionQueryKey, 'signed-out')
       await queryClient.cancelQueries({ queryKey: ['railway-orders'] })
       queryClient.removeQueries({ queryKey: ['railway-orders'] })
       queryClient.removeQueries({ queryKey: ['inventory-products'] })
@@ -93,6 +95,7 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
               <Link className="block underline" to="/inventory/products">Administrar catálogo</Link>
               <Link className="block underline" to="/customers">Ver clientes</Link>
               <Link className="block underline" to="/finances">Ver finanzas</Link>
+              <Link className="block underline" to="/calculator">Abrir calculadora</Link>
               <Link className="block underline" to="/inventory/filaments">Filamentos</Link>
               <Link className="block underline" to="/inventory/supplies">Insumos</Link>
             </div>

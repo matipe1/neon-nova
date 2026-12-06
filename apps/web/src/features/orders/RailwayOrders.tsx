@@ -42,7 +42,7 @@ interface OrderPage {
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
 const date = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Cordoba' })
 
-export async function getAdminOrderData<T>(path: string, signal: AbortSignal): Promise<T> {
+async function getAdminOrderData<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch('/api/admin/orders' + path, { signal })
   if (!response.ok) throw new Error('No se pudieron consultar los pedidos.')
   return response.json() as Promise<T>

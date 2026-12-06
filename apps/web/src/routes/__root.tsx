@@ -22,16 +22,10 @@ function RootLayout() {
 
   if (isStorefront) return <Outlet />
 
-  const ordersPath = normalizedPath === '/orders' || normalizedPath === '/orders/new' ||
-    /^\/orders\/[0-9a-f-]{36}$/i.test(normalizedPath)
-  const catalogPath = normalizedPath === '/inventory/products' || normalizedPath.startsWith('/inventory/products/')
-  const financePath = normalizedPath === '/finances'
-  const stockPath = normalizedPath === '/inventory/filaments' || normalizedPath === '/inventory/supplies'
-  const customersPath = normalizedPath === '/customers'
-  if (railwayPanel && (financePath || stockPath || customersPath || normalizedPath === '/panel' || ordersPath || catalogPath)) {
+  if (railwayPanel) {
     return (
       <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <GooglePanelAccess>{ordersPath || catalogPath || customersPath || stockPath || financePath ? <Outlet /> : null}</GooglePanelAccess>
+        <GooglePanelAccess>{normalizedPath === '/panel' ? null : <Outlet />}</GooglePanelAccess>
       </Suspense>
     )
   }

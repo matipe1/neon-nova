@@ -1,4 +1,4 @@
-import { storefrontApiUrl } from './storefrontApi'
+import { storefrontEndpoint } from './storefrontApi'
 import { demoMode } from '@/lib/demoMode'
 import { supabase } from '@/lib/supabase'
 import type { Order, OrderItem } from '@/types/domain'
@@ -35,8 +35,9 @@ export async function createCatalogOrder(
       request_id: id, customer: name, phone, notes, delivery, payment,
       lines: lines.map(checkoutLinePayload),
     }
-    if (storefrontApiUrl) {
-      const response = await fetch(storefrontApiUrl + '/api/checkout', {
+    const endpoint = storefrontEndpoint('/api/checkout')
+    if (endpoint) {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

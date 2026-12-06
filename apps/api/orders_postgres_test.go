@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 
+	"github.com/matipe1/neon-nova/apps/api/internal/auth"
 	authdb "github.com/matipe1/neon-nova/apps/api/internal/auth/db"
 )
 
@@ -49,6 +50,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	defer exec("DELETE FROM nn_orders WHERE id IN ($1, $2)", requestID, confirmedID)
 
 	router := echo.New()
+	auth.RegisterSessionRoutes(router, authdb.New(pool), subject, "https://panel.example")
 	registerOrders(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerAdminCatalog(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerCustomers(router, pool, authdb.New(pool), subject, "https://panel.example")
@@ -302,4 +304,21 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), "SELECT stock::text FROM nn_materials WHERE id = $1", materialID).Scan(&stock); err != nil || stock != "1" {
 		t.Fatalf("stock tras finalizar: %s, error: %v", stock, err)
 	}
+	logout := func(origin string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+		req.Header.Set("Origin", origin)
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("cierre de sesión: HTTP %d, esperaba %d", rec.Code, want)
+		}
+	}
+	logout("https://other.example", http.StatusForbidden)
+	get("/api/auth/session", token, http.StatusOK)
+	logout("https://panel.example", http.StatusNoContent)
+	get("/api/auth/session", token, http.StatusUnauthorized)
+	get("/api/admin/orders", token, http.StatusUnauthorized)
+	logout("https://panel.example", http.StatusNoContent)
 }

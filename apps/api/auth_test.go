@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,7 +87,8 @@ func TestPanelStartsGoogleLogin(t *testing.T) {
 	}
 
 	cookies := response.Cookies()
-	if len(cookies) != 1 || query.Get("state") == "" || cookies[0].Value != query.Get("state") ||
+	if len(cookies) != 1 || query.Get("state") == "" || !strings.HasPrefix(cookies[0].Value, query.Get("state")+".") ||
+		query.Get("code_challenge_method") != "S256" || query.Get("code_challenge") == "" || query.Get("nonce") == "" ||
 		!cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode ||
 		cookies[0].MaxAge <= 0 {
 		t.Fatal("el estado OIDC debe estar vinculado a una cookie temporal segura")

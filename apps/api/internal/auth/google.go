@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -12,9 +13,9 @@ func googleSubject(
 	ctx context.Context,
 	config *oauth2.Config,
 	verifier *oidc.IDTokenVerifier,
-	code string,
+	code, nonce, proof string,
 ) (string, error) {
-	token, err := config.Exchange(ctx, code)
+	token, err := config.Exchange(ctx, code, oauth2.VerifierOption(proof))
 	if err != nil {
 		return "", err
 	}
@@ -27,6 +28,9 @@ func googleSubject(
 	identity, err := verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return "", err
+	}
+	if subtle.ConstantTimeCompare([]byte(identity.Nonce), []byte(nonce)) != 1 {
+		return "", errors.New("el token de identidad no corresponde al intento de inicio")
 	}
 	if identity.Subject == "" {
 		return "", errors.New("el token de identidad no contiene sub")

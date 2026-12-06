@@ -13,6 +13,8 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/matipe1/neon-nova/apps/api/internal/auth"
+	authdb "github.com/matipe1/neon-nova/apps/api/internal/auth/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog"
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/checkout"
@@ -22,7 +24,15 @@ import (
 func main() {
 	e := echo.New()
 	e.Use(middleware.RequestID())
-	e.Use(middleware.RequestLogger())
+	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
+		LogMethod: true, LogURIPath: true, LogStatus: true, LogLatency: true, LogRequestID: true,
+		HandleError: true,
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			c.Logger().Info("REQUEST", "method", v.Method, "uri", v.URIPath,
+				"status", v.Status, "latency", v.Latency, "request_id", v.RequestID)
+			return nil
+		},
+	}))
 
 	e.GET("/healthz", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
@@ -56,6 +66,17 @@ func main() {
 
 		log.Print("PostgreSQL conectado")
 		catalogHandler = catalog.ListFromDB(db.New(pool))
+
+		if clientID := os.Getenv("PANEL_GOOGLE_CLIENT_ID"); clientID != "" {
+			clientSecret := os.Getenv("PANEL_GOOGLE_CLIENT_SECRET")
+			webOrigin := os.Getenv("PANEL_WEB_ORIGIN")
+			adminSubject := os.Getenv("PANEL_GOOGLE_ADMIN_SUB")
+			queries := authdb.New(pool)
+
+			if !auth.Register(e, clientID, clientSecret, webOrigin, adminSubject, queries) {
+				log.Fatal("no se pudo configurar el login de Google")
+			}
+		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
 			e.Use(middleware.CORSWithConfig(middleware.CORSConfig{

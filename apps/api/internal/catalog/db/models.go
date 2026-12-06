@@ -3,22 +3,3 @@
 //   sqlc v1.31.1
 
 package db
-
-import (
-	"github.com/jackc/pgx/v5/pgtype"
-)
-
-type NnCategory struct {
-	ID        pgtype.UUID
-	Name      string
-	Image     pgtype.Text
-	Published bool
-}
-
-type NnProduct struct {
-	ID         string
-	Slug       string
-	CategoryID pgtype.UUID
-	Published  bool
-	Data       []byte
-}

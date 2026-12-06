@@ -25,10 +25,11 @@ function RootLayout() {
   const ordersPath = normalizedPath === '/orders' || normalizedPath === '/orders/new' ||
     /^\/orders\/[0-9a-f-]{36}$/i.test(normalizedPath)
   const catalogPath = normalizedPath === '/inventory/products' || normalizedPath.startsWith('/inventory/products/')
-  if (railwayPanel && (normalizedPath === '/panel' || ordersPath || catalogPath)) {
+  const customersPath = normalizedPath === '/customers'
+  if (railwayPanel && (customersPath || normalizedPath === '/panel' || ordersPath || catalogPath)) {
     return (
       <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <GooglePanelAccess>{ordersPath || catalogPath ? <Outlet /> : null}</GooglePanelAccess>
+        <GooglePanelAccess>{ordersPath || catalogPath || customersPath ? <Outlet /> : null}</GooglePanelAccess>
       </Suspense>
     )
   }

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { panelRequest, panelWrite, railwayPanel } from '@/lib/panelApi'
 import { demoMode } from '@/lib/demoMode'
 import { supabase } from '@/lib/supabase'
 import { readOrders, updateOrders } from '@/features/orders/localOrders'
@@ -75,6 +76,7 @@ export function useCustomers() {
     queryKey: ['customers'],
     queryFn: async (): Promise<Customer[]> => {
       if (demoMode) return syncDemoCustomers()
+      if (railwayPanel) return panelRequest<Customer[]>('/customers')
       const { data, error } = await supabase.from('nn_customers').select('*').order('first_name')
       if (error) throw error
       return data
@@ -94,6 +96,10 @@ export async function saveCustomer(fields: CustomerFields, id?: string) {
     }
     localStorage.setItem(demoKey, JSON.stringify([...customers.filter((item) => item.id !== customer.id), customer]))
     return customer.id
+  }
+  if (railwayPanel) {
+    const saved = await panelWrite<{ id: string }>(id ? '/customers/' + id : '/customers', id ? 'PUT' : 'POST', fields)
+    return saved.id
   }
   const table = supabase.from('nn_customers')
   const result = await (id ? table.update(fields).eq('id', id) : table.insert(fields)).select('id').single()
@@ -121,6 +127,7 @@ export async function archiveCustomer(id: string) {
     localStorage.setItem(demoKey, JSON.stringify(getDemoCustomers().map((item) => item.id === id ? { ...item, archived_at } : item)))
     return
   }
+  if (railwayPanel) return panelWrite<void>('/customers/' + id + '/archive', 'PATCH')
   const { error } = await supabase.from('nn_customers').update({ archived_at }).eq('id', id).select('id').single()
   if (error) throw error
 }

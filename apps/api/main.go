@@ -19,6 +19,8 @@ import (
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/checkout"
 	checkoutdb "github.com/matipe1/neon-nova/apps/api/internal/checkout/db"
+	"github.com/matipe1/neon-nova/apps/api/internal/customers"
+	customersdb "github.com/matipe1/neon-nova/apps/api/internal/customers/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/orders"
 	ordersdb "github.com/matipe1/neon-nova/apps/api/internal/orders/db"
 )
@@ -81,6 +83,7 @@ func main() {
 
 			registerOrders(e, pool, queries, adminSubject, webOrigin)
 			registerAdminCatalog(e, pool, queries, adminSubject, webOrigin)
+			registerCustomers(e, pool, queries, adminSubject, webOrigin)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -130,4 +133,17 @@ func registerAdminCatalog(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Que
 	e.PUT("/api/admin/catalog/products/:productId", catalog.SaveProduct(queries), write, originCheck)
 	e.PUT("/api/admin/catalog/categories/:categoryId", catalog.SaveCategory(queries), write, originCheck)
 	e.DELETE("/api/admin/catalog/categories/:categoryId", catalog.DeleteCategory(queries), write, originCheck)
+}
+
+func registerCustomers(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, origin string) {
+	queries := customersdb.New(pool)
+	grants := map[string]bool{"customers:read": true, "customers:write": true}
+	read := auth.RequirePermission(sessions, adminSubject, grants, "customers:read")
+	write := auth.RequirePermission(sessions, adminSubject, grants, "customers:write")
+	checkOrigin := auth.RequireOrigin(origin)
+	e.GET("/api/admin/customers", customers.List(queries), read)
+	e.GET("/api/admin/customers/order-history", customers.History(queries), read)
+	e.POST("/api/admin/customers", customers.Save(queries, true), write, checkOrigin)
+	e.PUT("/api/admin/customers/:customerId", customers.Save(queries, false), write, checkOrigin)
+	e.PATCH("/api/admin/customers/:customerId/archive", customers.Archive(queries), write, checkOrigin)
 }

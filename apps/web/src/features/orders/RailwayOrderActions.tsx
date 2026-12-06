@@ -48,7 +48,8 @@ function useOrderWrite() {
     setError('')
     try {
       const saved = await orderWrite<T>(path, method, data)
-      await client.invalidateQueries({ queryKey: ['railway-orders'] })
+      await Promise.all([client.invalidateQueries({ queryKey: ['railway-orders'] }),
+        client.invalidateQueries({ queryKey: ['customers'] }), client.invalidateQueries({ queryKey: ['railway-customer-history'] })])
       return saved
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo guardar el cambio.')

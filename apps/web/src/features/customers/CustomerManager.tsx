@@ -1,28 +1,34 @@
 import { PanelSearch } from '@/components/ui/PanelFilters'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog, PanelDialog, panelPrimary, panelSecondary } from '@/components/ui/PanelDialog'
 import { PanelTable, RecordAction, RecordIdentity, tableCellStyle, tableRowStyle } from '@/components/ui/PanelTable'
-import { useOrders } from '@/features/orders/orderRepository'
+import { panelRequest, railwayPanel } from '@/lib/panelApi'
+import { listOrders } from '@/features/orders/orderRepository'
 import { orderStatusLabels } from '@/features/orders/orderStatus'
 import { archiveCustomer, customerName, customerTypes, saveCustomer, useCustomers, validPhone } from './customerRepository'
 import type { Customer, CustomerFields } from './customerRepository'
 import type { Order } from '@/types/domain'
+
+type CustomerOrder = Pick<Order, 'id' | 'customer_id' | 'status' | 'is_paid' | 'created_at' | 'total_price'> & { net_income?: number }
 
 const money = (value: number) => '$' + value.toLocaleString('es-AR')
 const fieldClass = 'mt-1 block w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 focus-visible:outline-2 focus-visible:outline-violet-400'
 
 export function CustomerManager() {
   const customers = useCustomers()
-  const orders = useOrders()
+  const orders = useQuery({
+    queryKey: [railwayPanel ? 'railway-customer-history' : 'orders'],
+    queryFn: (): Promise<CustomerOrder[]> => railwayPanel ? panelRequest('/customers/order-history') : listOrders(),
+  })
   const client = useQueryClient()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const [archive, setArchive] = useState<Customer>()
   const [archiving, setArchiving] = useState(false)
   const [error, setError] = useState('')
-  const ordersByCustomer = new Map<string, Order[]>()
+  const ordersByCustomer = new Map<string, CustomerOrder[]>()
   for (const order of orders.data ?? []) {
     if (!order.customer_id) continue
     const group = ordersByCustomer.get(order.customer_id)
@@ -69,7 +75,7 @@ export function CustomerManager() {
         empty={rows.length ? undefined : query ? 'No encontramos clientes con esa búsqueda.' : 'Todavía no hay clientes activos.'}>
         {rows.map((customer) => {
           const history = ordersByCustomer.get(customer.id) ?? []
-          const income = history.reduce((total, order) => total + (order.is_paid ? order.total_price : 0), 0)
+          const income = history.reduce((total, order) => total + (order.net_income ?? (order.is_paid ? order.total_price : 0)), 0)
           return <tr key={customer.id} style={tableRowStyle}>
             <td style={tableCellStyle}><RecordIdentity name={customerName(customer)} phone={customer.phone} /></td>
             <td style={tableCellStyle}>{customerTypes[customer.type]}</td>
@@ -94,7 +100,7 @@ const defaultFields: CustomerFields = {
   first_name: '', last_name: null, phone: '', type: 'PARTICULAR', age: null, address: null, notes: null, alias: null,
 }
 
-function CustomerDetail({ customer, orders, onClose }: { customer?: Customer; orders: Order[]; onClose: () => void }) {
+function CustomerDetail({ customer, orders, onClose }: { customer?: Customer; orders: CustomerOrder[]; onClose: () => void }) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(!customer)
   const [dirty, setDirty] = useState(false)

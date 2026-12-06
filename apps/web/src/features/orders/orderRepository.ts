@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { linkDemoCustomer, syncDemoCustomers } from '@/features/customers/customerRepository'
 import { readOrders, updateOrders } from './localOrders'
 
-async function listOrders(): Promise<Order[]> {
+export async function listOrders(): Promise<Order[]> {
   if (demoMode) {
     syncDemoCustomers()
     return readOrders()

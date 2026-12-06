@@ -51,6 +51,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	router := echo.New()
 	registerOrders(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerAdminCatalog(router, pool, authdb.New(pool), subject, "https://panel.example")
+	registerCustomers(router, pool, authdb.New(pool), subject, "https://panel.example")
 	get := func(path, session string, status int) []byte {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -221,4 +222,21 @@ func TestAdminOrdersPostgres(t *testing.T) {
 		catalog.Products[0].ID != productID || catalog.Products[0].Slug != "arbol-de-prueba" || catalog.Products[0].StockQuantity != 3 {
 		t.Fatalf("catálogo administrativo inesperado: %s", body)
 	}
+	get("/api/admin/customers", "", http.StatusUnauthorized)
+	get("/api/admin/customers", token, http.StatusOK)
+	defer exec("DELETE FROM nn_customers WHERE phone = '+54 9 3511234599'")
+	createCustomer := func(phone string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/customers", strings.NewReader(
+			`{"first_name":"Cliente Prueba","phone":"`+phone+`","type":"PARTICULAR"}`))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("cliente: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	createCustomer("+54 9 3511234599", http.StatusCreated)
+	createCustomer("3511234599", http.StatusConflict)
 }

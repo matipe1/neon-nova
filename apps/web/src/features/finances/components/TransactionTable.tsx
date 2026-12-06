@@ -1,3 +1,4 @@
+import { railwayPanel } from '@/lib/panelApi'
 import { useState } from 'react';
 import { Search, ArrowUpRight, ArrowDownRight, Tag, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -144,6 +145,7 @@ export const TransactionTable = ({
                   <td className="py-3.5 px-4 text-center">
                     <button
                       onClick={() => onDeleteTransaction(t.id)}
+                      disabled={railwayPanel && Boolean(t.order_id)}
                       className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 rounded transition-colors opacity-0 group-hover:opacity-100"
                       title="Eliminar transacción"
                     >

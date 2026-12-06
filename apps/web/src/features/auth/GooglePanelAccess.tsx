@@ -39,6 +39,8 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
       queryClient.removeQueries({ queryKey: ['railway-orders'] })
       queryClient.removeQueries({ queryKey: ['inventory-products'] })
       queryClient.removeQueries({ queryKey: ['railway-inventory'] })
+      queryClient.removeQueries({ queryKey: ['transactions'] })
+      queryClient.removeQueries({ queryKey: ['categories'] })
       queryClient.removeQueries({ queryKey: ['customers'] })
       queryClient.removeQueries({ queryKey: ['railway-customer-history'] })
       await session.refetch()
@@ -90,6 +92,7 @@ export function GooglePanelAccess({ children }: { children?: ReactNode }) {
               <Link className="block underline" to="/orders">Ver pedidos y solicitudes</Link>
               <Link className="block underline" to="/inventory/products">Administrar catálogo</Link>
               <Link className="block underline" to="/customers">Ver clientes</Link>
+              <Link className="block underline" to="/finances">Ver finanzas</Link>
               <Link className="block underline" to="/inventory/filaments">Filamentos</Link>
               <Link className="block underline" to="/inventory/supplies">Insumos</Link>
             </div>

@@ -1,7 +1,9 @@
+import { panelRequest, panelWrite, railwayPanel } from '@/lib/panelApi'
 import { supabase } from '../../../lib/supabase';
 import type { CreateFinancialTransaction, FinancialTransaction } from '../types';
 
 export const getTransactions = async (): Promise<FinancialTransaction[]> => {
+  if (railwayPanel) return panelRequest<FinancialTransaction[]>('/finance/transactions')
   const { data, error } = await supabase
     .from('financial_transactions')
     .select('*, categories(id, name)')
@@ -31,6 +33,10 @@ export const getTransactions = async (): Promise<FinancialTransaction[]> => {
 export const createTransaction = async (
   tx: CreateFinancialTransaction
 ): Promise<FinancialTransaction> => {
+  if (railwayPanel) return panelWrite<FinancialTransaction>('/finance/transactions', 'POST', {
+    type: tx.type, category_id: tx.category_id, amount: tx.amount, description: tx.description,
+    date: tx.date, request_id: crypto.randomUUID(),
+  })
   const { data, error } = await supabase
     .from('financial_transactions')
     .insert(tx)
@@ -57,6 +63,7 @@ export const createTransaction = async (
 };
 
 export const deleteTransaction = async (txId: string): Promise<void> => {
+  if (railwayPanel) return panelWrite<void>('/finance/transactions/' + encodeURIComponent(txId), 'DELETE')
   const { error } = await supabase
     .from('financial_transactions')
     .delete()

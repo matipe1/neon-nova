@@ -53,6 +53,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	registerAdminCatalog(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerCustomers(router, pool, authdb.New(pool), subject, "https://panel.example")
 	registerInventory(router, pool, authdb.New(pool), subject, "https://panel.example")
+	registerFinance(router, pool, authdb.New(pool), subject, "https://panel.example")
 	get := func(path, session string, status int) []byte {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -266,4 +267,15 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	adjust := `{"expected_at":"` + materials[0].UpdatedAt + `","delta":-3}`
 	writeMaterial(http.MethodPatch, "/stock", adjust, http.StatusNoContent)
 	writeMaterial(http.MethodPatch, "/stock", adjust, http.StatusConflict)
+	get("/api/admin/finance/transactions", "", http.StatusUnauthorized)
+	body = get("/api/admin/finance/transactions", token, http.StatusOK)
+	var finances []struct {
+		Type    string
+		OrderID string `json:"order_id"`
+	}
+	if err := json.Unmarshal(body, &finances); err != nil || len(finances) != 2 ||
+		finances[0].OrderID != requestID || finances[1].OrderID != requestID ||
+		finances[0].Type == finances[1].Type {
+		t.Fatalf("cobros y devolución en finanzas: %s", body)
+	}
 }

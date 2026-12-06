@@ -21,6 +21,8 @@ import (
 	checkoutdb "github.com/matipe1/neon-nova/apps/api/internal/checkout/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/customers"
 	customersdb "github.com/matipe1/neon-nova/apps/api/internal/customers/db"
+	"github.com/matipe1/neon-nova/apps/api/internal/finance"
+	financedb "github.com/matipe1/neon-nova/apps/api/internal/finance/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/inventory"
 	inventorydb "github.com/matipe1/neon-nova/apps/api/internal/inventory/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/orders"
@@ -87,6 +89,7 @@ func main() {
 			registerAdminCatalog(e, pool, queries, adminSubject, webOrigin)
 			registerCustomers(e, pool, queries, adminSubject, webOrigin)
 			registerInventory(e, pool, queries, adminSubject, webOrigin)
+			registerFinance(e, pool, queries, adminSubject, webOrigin)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -161,4 +164,16 @@ func registerInventory(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Querie
 	e.PUT("/api/admin/inventory/:kind/:materialId", inventory.Save(queries), write, checkOrigin)
 	e.PATCH("/api/admin/inventory/:kind/:materialId/stock", inventory.Adjust(queries), write, checkOrigin)
 	e.DELETE("/api/admin/inventory/:kind/:materialId", inventory.Archive(queries), write, checkOrigin)
+}
+
+func registerFinance(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, origin string) {
+	queries := financedb.New(pool)
+	grants := map[string]bool{"finance:read": true, "finance:write": true}
+	read := auth.RequirePermission(sessions, adminSubject, grants, "finance:read")
+	write := auth.RequirePermission(sessions, adminSubject, grants, "finance:write")
+	checkOrigin := auth.RequireOrigin(origin)
+	e.GET("/api/admin/finance/categories", finance.Read(queries.ListCategories), read)
+	e.GET("/api/admin/finance/transactions", finance.Read(queries.ListTransactions), read)
+	e.POST("/api/admin/finance/transactions", finance.Create(queries), write, checkOrigin)
+	e.DELETE("/api/admin/finance/transactions/:transactionId", finance.Void(queries), write, checkOrigin)
 }

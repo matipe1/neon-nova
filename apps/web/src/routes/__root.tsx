@@ -8,15 +8,27 @@ const PanelAccess = lazy(async () => ({
   default: (await import('../features/auth/PanelAccess')).PanelAccess,
 }))
 
+const GooglePanelAccess = lazy(async () => ({
+  default: (await import('../features/auth/GooglePanelAccess')).GooglePanelAccess,
+}))
+
 function RootLayout() {
-  const isStorefront = useRouterState({
-    select: ({ location }) => {
-      const pathname = location.pathname.replace(/\/$/, '')
-      return pathname === '' || pathname === '/catalogo' || pathname.startsWith('/catalogo/')
-    },
-  })
+  const pathname = useRouterState({ select: ({ location }) => location.pathname })
+  const normalizedPath = pathname.replace(/\/$/, '')
+  const isStorefront = normalizedPath === '' ||
+    normalizedPath === '/catalogo' ||
+    normalizedPath.startsWith('/catalogo/')
 
   if (isStorefront) return <Outlet />
+
+  const panelPath = pathname === '/panel' || pathname === '/panel/'
+  if (import.meta.env.VITE_GOOGLE_PANEL_AUTH === 'true' && panelPath) {
+    return (
+      <Suspense fallback={<p role="status">Cargando panel…</p>}>
+        <GooglePanelAccess />
+      </Suspense>
+    )
+  }
 
   return (
     <Suspense fallback={<p className="grid min-h-svh place-items-center bg-[#f5efe5] text-[#21192a]" role="status">Cargando panel…</p>}>

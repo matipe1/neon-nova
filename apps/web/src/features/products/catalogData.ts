@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { storefrontApiUrl } from '@/features/storefront/storefrontApi'
 import { demoMode } from '@/lib/demoMode'
 import { supabase } from '@/lib/supabase'
 import type { Product, ProductVariant } from '@/types/domain'
@@ -78,6 +79,19 @@ export async function listCatalog(): Promise<Catalog> {
       id, slug, category_id, name, description, images, sale_price, available,
       variants: variants?.map(({ id, name, price }) => ({ id, name, price })),
     })) }
+  }
+  if (storefrontApiUrl) {
+    const response = await fetch(storefrontApiUrl + '/api/catalog')
+    if (!response.ok) throw new Error('CATALOG_UNAVAILABLE')
+    const catalog: Catalog = await response.json()
+    return {
+      ...catalog,
+      products: catalog.products.flatMap((product) => {
+        if (!product.variants?.length) return product.sale_price > 0 ? [product] : []
+        const variants = product.variants.filter(({ price }) => price > 0)
+        return variants.length ? [{ ...product, variants }] : []
+      }),
+    }
   }
   const { data, error } = await supabase.rpc('nn_catalog')
   if (error) throw error

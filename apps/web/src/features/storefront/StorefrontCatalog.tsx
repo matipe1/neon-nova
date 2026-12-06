@@ -7,8 +7,9 @@ import { listCatalog } from '@/features/products/catalogData'
 import type { CatalogProduct } from '@/features/products/catalogData'
 import { demoMode } from '@/lib/demoMode'
 import { StorefrontHeader } from './StorefrontHeader'
+import { storefrontApiUrl } from './storefrontApi'
 import { whatsappUrl } from './whatsapp'
-import { createCatalogOrder, money } from './checkout'
+import { checkoutLinePayload, CheckoutValidationError, createCatalogOrder, money } from './checkout'
 import type { CartLine, CheckoutLine } from './checkout'
 import chop from './chop-boca.jpg'
 import './storefront.css'
@@ -182,7 +183,8 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
     setBusy(true)
     setError('')
     try {
-      const payload = new TextEncoder().encode(JSON.stringify({ name, phone, notes, lines, delivery, payment }))
+      const attemptLines = storefrontApiUrl && !demoMode ? lines.map(checkoutLinePayload) : lines
+      const payload = new TextEncoder().encode(JSON.stringify({ name, phone, notes, lines: attemptLines, delivery, payment }))
       const digest = await crypto.subtle.digest('SHA-256', payload)
       const fingerprint = Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
       if (!attempt.current) {
@@ -221,6 +223,19 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
         navigate('cart')
         setError('Cambió un precio o la disponibilidad. Revisá el carrito antes de continuar.')
         await query.refetch()
+      } else if (reason instanceof CheckoutValidationError) {
+        const messages: Record<string, string> = {
+          customer: 'Revisá el nombre.',
+          phone: 'Revisá el número de WhatsApp.',
+          notes: 'Revisá las observaciones del pedido.',
+          delivery: 'Revisá la preferencia de entrega.',
+          payment: 'Revisá la preferencia de pago.',
+        }
+        const field = reason.field ?? ''
+        if (field.startsWith('lines')) navigate('cart')
+        setError(messages[field] ?? 'Revisá los artículos y las cantidades del carrito.')
+      } else if (reason instanceof Error && reason.message === 'ATTEMPT_CONFLICT') {
+        setError('Este intento ya se guardó con otros datos. Consultanos por WhatsApp antes de volver a enviarlo.')
       } else {
         setError('No pudimos verificar el guardado. Reintentá con los mismos datos para evitar duplicados.')
       }

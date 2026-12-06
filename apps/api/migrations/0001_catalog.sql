@@ -1,3 +1,5 @@
+-- +goose Up
+
 CREATE TABLE nn_categories (
     id uuid PRIMARY KEY,
     name text NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 100),

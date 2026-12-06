@@ -1,3 +1,4 @@
+import { storefrontApiUrl } from './storefrontApi'
 import { demoMode } from '@/lib/demoMode'
 import { supabase } from '@/lib/supabase'
 import type { Order, OrderItem } from '@/types/domain'
@@ -7,20 +8,50 @@ import { listInventory, productUnitCost } from '@/features/products/catalogData'
 
 export type CartLine = { productId: string; variantId: string; quantity: number; notes: string }
 export type CheckoutLine = CartLine & { price: number; name: string }
+export function checkoutLinePayload({ productId, variantId, quantity, notes, price }: CheckoutLine) {
+  return { productId, variantId, quantity, notes, price }
+}
+
 type Receipt = { reference: string; total: number }
 
 export const money = new Intl.NumberFormat('es-AR', {
   style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2,
 })
 
+export class CheckoutValidationError extends Error {
+  readonly field?: string
+
+  constructor(field?: string) {
+    super('INVALID_CHECKOUT')
+    this.field = field
+  }
+}
+
 export async function createCatalogOrder(
   id: string, name: string, phone: string, notes: string, lines: CheckoutLine[], delivery: string, payment: string,
 ): Promise<Receipt> {
   if (!demoMode) {
-    const { data, error } = await supabase.rpc('nn_checkout_details', {
+    const payload = {
       request_id: id, customer: name, phone, notes, delivery, payment,
-      lines: lines.map(({ productId, variantId, quantity, notes, price }) => ({ productId, variantId, quantity, notes, price })),
-    })
+      lines: lines.map(checkoutLinePayload),
+    }
+    if (storefrontApiUrl) {
+      const response = await fetch(storefrontApiUrl + '/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        if (result.code === 'INVALID_CHECKOUT') throw new CheckoutValidationError(result.field)
+        throw new Error(result.code ?? 'CHECKOUT_FAILED')
+      }
+      if (typeof result.reference !== 'string' || !result.reference || !Number.isFinite(result.total)) {
+        throw new Error('CHECKOUT_FAILED')
+      }
+      return result
+    }
+    const { data, error } = await supabase.rpc('nn_checkout_details', payload)
     if (error) throw new Error(error.message)
     return data
   }

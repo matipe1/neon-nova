@@ -1,10 +1,19 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    schema: "internal/catalog/testdata/schema.sql"
+    schema: "migrations/0001_catalog.sql"
     queries: "internal/catalog/queries.sql"
     gen:
       go:
         package: "db"
         out: "internal/catalog/db"
         sql_package: "pgx/v5"
+  - engine: "postgresql"
+    schema: "migrations/0002_checkout.sql"
+    queries: "internal/checkout/queries.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/checkout/db"
+        sql_package: "pgx/v5"
+        omit_unused_structs: true

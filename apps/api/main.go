@@ -15,10 +15,13 @@ import (
 
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog"
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
+	"github.com/matipe1/neon-nova/apps/api/internal/checkout"
+	checkoutdb "github.com/matipe1/neon-nova/apps/api/internal/checkout/db"
 )
 
 func main() {
 	e := echo.New()
+	e.Use(middleware.RequestID())
 	e.Use(middleware.RequestLogger())
 
 	e.GET("/healthz", func(c *echo.Context) error {
@@ -53,6 +56,15 @@ func main() {
 
 		log.Print("PostgreSQL conectado")
 		catalogHandler = catalog.ListFromDB(db.New(pool))
+
+		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
+			e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+				AllowOrigins: []string{origin},
+				AllowMethods: []string{http.MethodGet, http.MethodPost},
+				AllowHeaders: []string{echo.HeaderContentType},
+			}))
+			e.POST("/api/checkout", checkout.Create(checkoutdb.New(pool)))
+		}
 	}
 
 	e.GET("/api/catalog", catalogHandler)

@@ -59,3 +59,6 @@ SELECT nn_change_order_status(sqlc.arg(order_id)::uuid, sqlc.arg(version)::integ
 
 -- name: RecordOrderPayment :one
 SELECT nn_record_order_payment(sqlc.arg(order_id)::uuid, sqlc.narg(refund_of)::uuid, sqlc.arg(payload)::jsonb)::jsonb;
+
+-- name: CompleteOrder :one
+SELECT nn_complete_order(sqlc.arg(order_id)::uuid, sqlc.arg(version)::integer, sqlc.arg(materials)::jsonb)::text;

@@ -28,6 +28,23 @@ func (q *Queries) ChangeOrderStatus(ctx context.Context, arg ChangeOrderStatusPa
 	return column_1, err
 }
 
+const completeOrder = `-- name: CompleteOrder :one
+SELECT nn_complete_order($1::uuid, $2::integer, $3::jsonb)::text
+`
+
+type CompleteOrderParams struct {
+	OrderID   pgtype.UUID
+	Version   int32
+	Materials []byte
+}
+
+func (q *Queries) CompleteOrder(ctx context.Context, arg CompleteOrderParams) (string, error) {
+	row := q.db.QueryRow(ctx, completeOrder, arg.OrderID, arg.Version, arg.Materials)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createManualOrder = `-- name: CreateManualOrder :one
 SELECT nn_create_manual_order($1::jsonb)::jsonb
 `

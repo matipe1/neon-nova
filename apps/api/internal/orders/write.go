@@ -135,8 +135,9 @@ func ChangeStatus(queries *db.Queries) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		var id pgtype.UUID
 		var input struct {
-			Version int32  `json:"version"`
-			Status  string `json:"status"`
+			Version   int32           `json:"version"`
+			Status    string          `json:"status"`
+			Materials []materialUsage `json:"materials"`
 		}
 		if id.Scan(c.Param("orderId")) != nil || !id.Valid || !decode(c, &input) || input.Version < 1 {
 			return echo.NewHTTPError(http.StatusBadRequest, "Cambio de estado inválido")
@@ -146,9 +147,28 @@ func ChangeStatus(queries *db.Queries) echo.HandlerFunc {
 		default:
 			return echo.NewHTTPError(http.StatusBadRequest, "Estado inválido")
 		}
-		result, err := queries.ChangeOrderStatus(c.Request().Context(), db.ChangeOrderStatusParams{
-			OrderID: id, Version: input.Version, Status: input.Status,
-		})
+		ctx := c.Request().Context()
+		var result string
+		var err error
+		if input.Status == "COMPLETED" {
+			if input.Materials == nil || !validMaterials(input.Materials) {
+				return echo.NewHTTPError(http.StatusBadRequest, "Indicá los materiales consumidos o una lista vacía")
+			}
+			var materials []byte
+			materials, err = json.Marshal(input.Materials)
+			if err == nil {
+				result, err = queries.CompleteOrder(ctx, db.CompleteOrderParams{
+					OrderID: id, Version: input.Version, Materials: materials,
+				})
+			}
+		} else {
+			if input.Materials != nil {
+				return echo.NewHTTPError(http.StatusBadRequest, "Los materiales se registran al finalizar")
+			}
+			result, err = queries.ChangeOrderStatus(ctx, db.ChangeOrderStatusParams{
+				OrderID: id, Version: input.Version, Status: input.Status,
+			})
+		}
 		if err != nil {
 			return orderWriteError(c, err)
 		}
@@ -172,9 +192,32 @@ func orderWriteError(c *echo.Context, err error) error {
 		switch pgErr.Message {
 		case "insufficient_order_stock":
 			return echo.NewHTTPError(http.StatusConflict, "Stock insuficiente para confirmar el pedido")
+		case "insufficient_order_materials":
+			return echo.NewHTTPError(http.StatusConflict, "Stock de materiales insuficiente o material archivado")
 		case "invalid_order_product":
 			return echo.NewHTTPError(http.StatusConflict, "El pedido contiene un producto o variante que ya no existe")
 		}
 	}
 	return storageError(c, err)
+}
+
+type materialUsage struct {
+	MaterialID string `json:"material_id"`
+	Quantity   string `json:"quantity"`
+}
+
+var materialQuantity = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,6})?$`)
+
+func validMaterials(lines []materialUsage) bool {
+	if len(lines) > 100 {
+		return false
+	}
+	for _, line := range lines {
+		var id pgtype.UUID
+		if id.Scan(line.MaterialID) != nil || !id.Valid || !materialQuantity.MatchString(line.Quantity) ||
+			strings.Trim(line.Quantity, "0.") == "" {
+			return false
+		}
+	}
+	return true
 }

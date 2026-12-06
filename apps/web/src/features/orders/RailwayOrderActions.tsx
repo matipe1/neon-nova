@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useInventory } from '@/features/products/catalogData'
-import { useQueryClient } from '@tanstack/react-query'
+import { panelRequest } from '@/lib/panelApi'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 const fieldClass = 'block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100'
 const buttonClass = 'rounded-lg border border-zinc-600 px-4 py-2 disabled:opacity-50'
@@ -50,7 +51,8 @@ function useOrderWrite() {
       const saved = await orderWrite<T>(path, method, data)
       await Promise.all([client.invalidateQueries({ queryKey: ['railway-orders'] }),
         client.invalidateQueries({ queryKey: ['customers'] }), client.invalidateQueries({ queryKey: ['railway-customer-history'] }),
-        client.invalidateQueries({ queryKey: ['transactions'] })])
+        client.invalidateQueries({ queryKey: ['transactions'] }),
+        client.invalidateQueries({ queryKey: ['railway-inventory'] })])
       return saved
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo guardar el cambio.')
@@ -181,18 +183,23 @@ export function RailwayNewOrder() {
 const actions: Partial<Record<string, [string, string][]>> = {
   UNCONFIRMED: [['CONFIRMED', 'Confirmar pedido'], ['REJECTED', 'Rechazar solicitud']],
   BUDGETED: [['CONFIRMED', 'Confirmar pedido'], ['REJECTED', 'Rechazar presupuesto']],
-  CONFIRMED: [['COMPLETED', 'Finalizar pedido'], ['CANCELLED', 'Cancelar pedido']],
+  CONFIRMED: [['CANCELLED', 'Cancelar pedido']],
 }
 
 export function RailwayOrderStatusActions({ order }: { order: { id: string; status: string; version: number } }) {
   const writer = useOrderWrite()
+  const [completing, setCompleting] = useState(false)
   return (
     <div className="flex flex-wrap items-center gap-3">
+      {order.status === 'CONFIRMED' && (
+        <button type="button" className={buttonClass} onClick={() => setCompleting(!completing)}>Finalizar pedido</button>
+      )}
       {actions[order.status]?.map(([status, label]) => (
         <button type="button" className={buttonClass} key={status} disabled={writer.busy}
           onClick={() => void writer.save('/' + order.id + '/status', 'PATCH', { status, version: order.version })}>{label}</button>
       ))}
       {writer.error && <p role="alert">{writer.error}</p>}
+      {order.status === 'CONFIRMED' && completing && <CompletionForm order={order} />}
     </div>
   )
 }
@@ -255,5 +262,58 @@ export function RailwayOrderPayments({ order }: {
         {writer.error && <p role="alert">{writer.error}</p>}
       </form>
     </section>
+  )
+}
+
+function CompletionForm({ order }: { order: { id: string; version: number } }) {
+  const writer = useOrderWrite()
+  const [lines, setLines] = useState<{ material_id: string; quantity: string }[]>([])
+  const materials = useQuery({
+    queryKey: ['railway-inventory', 'completion-options'],
+    queryFn: async () => {
+      type Material = { id: string; name: string; unit_of_measure: string; stock_quantity: number }
+      const lists = await Promise.all([
+        panelRequest<Material[]>('/inventory/filaments'), panelRequest<Material[]>('/inventory/supplies'),
+      ])
+      return lists.flat()
+    },
+  })
+  function change(index: number, field: 'material_id' | 'quantity', value: string) {
+    setLines((current) => current.map((line, position) => position === index ? { ...line, [field]: value } : line))
+  }
+  return (
+    <form className="w-full max-w-3xl space-y-3 rounded-lg border border-zinc-800 p-4" onSubmit={(event) => {
+      event.preventDefault()
+      void writer.save('/' + order.id + '/status', 'PATCH', {
+        status: 'COMPLETED', version: order.version, materials: lines,
+      })
+    }}>
+      <h2 className="font-semibold">Consumo real de materiales</h2>
+      {materials.isError && <p role="alert">No se pudieron cargar los materiales.</p>}
+      {lines.map((line, index) => (
+        <div className="grid gap-3 sm:grid-cols-[2fr_1fr_auto]" key={index}>
+          <label>Material<select className={fieldClass} required value={line.material_id} onChange={(event) => change(index, 'material_id', event.target.value)}>
+            <option value="">Elegí un material</option>
+            {materials.data?.map((material) => (
+              <option key={material.id} value={material.id}>
+                {material.name} · {material.stock_quantity} {material.unit_of_measure}
+              </option>
+            ))}
+          </select></label>
+          <label>Cantidad<input className={fieldClass} inputMode="decimal" required value={line.quantity}
+            onChange={(event) => change(index, 'quantity', event.target.value.replace(',', '.'))} /></label>
+          <button className={buttonClass + ' self-end'} type="button"
+            onClick={() => setLines(lines.filter((_, position) => position !== index))}>Quitar</button>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-3">
+        <button className={buttonClass} type="button" disabled={!materials.data?.length}
+          onClick={() => setLines([...lines, { material_id: '', quantity: '' }])}>Agregar material</button>
+        <button className={primaryClass} disabled={writer.busy}>
+          {lines.length ? 'Finalizar y descontar materiales' : 'Finalizar sin consumo de materiales'}
+        </button>
+      </div>
+      {writer.error && <p role="alert">{writer.error}</p>}
+    </form>
   )
 }

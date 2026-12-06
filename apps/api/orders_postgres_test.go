@@ -278,4 +278,28 @@ func TestAdminOrdersPostgres(t *testing.T) {
 		finances[0].Type == finances[1].Type {
 		t.Fatalf("cobros y devolución en finanzas: %s", body)
 	}
+	defer func() {
+		if _, err := pool.Exec(t.Context(), "DELETE FROM nn_order_material_usage WHERE order_id = $1", requestID); err != nil {
+			t.Log(err)
+		}
+	}()
+	complete := func(quantity string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPatch, "/api/admin/orders/"+requestID+"/status", strings.NewReader(
+			`{"status":"COMPLETED","version":3,"materials":[{"material_id":"`+materialID+`","quantity":"`+quantity+`"}]}`))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("finalización: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	complete("3", http.StatusConflict)
+	complete("1", http.StatusOK)
+	complete("1", http.StatusConflict)
+	var stock string
+	if err := pool.QueryRow(t.Context(), "SELECT stock::text FROM nn_materials WHERE id = $1", materialID).Scan(&stock); err != nil || stock != "1" {
+		t.Fatalf("stock tras finalizar: %s, error: %v", stock, err)
+	}
 }

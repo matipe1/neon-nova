@@ -1,0 +1,10 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "internal/catalog/testdata/schema.sql"
+    queries: "internal/catalog/queries.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/catalog/db"
+        sql_package: "pgx/v5"

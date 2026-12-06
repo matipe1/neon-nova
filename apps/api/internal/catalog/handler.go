@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
 )
 
 type category struct {
@@ -59,4 +61,15 @@ func List(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, catalog)
+}
+
+func ListFromDB(queries *db.Queries) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		body, err := queries.GetPublicCatalog(c.Request().Context())
+		if err != nil {
+			return err
+		}
+
+		return c.JSONBlob(http.StatusOK, body)
+	}
 }

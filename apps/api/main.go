@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog"
+	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func main() {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	e.GET("/api/catalog", catalog.List)
+	catalogHandler := catalog.List
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -51,7 +52,10 @@ func main() {
 		}
 
 		log.Print("PostgreSQL conectado")
+		catalogHandler = catalog.ListFromDB(db.New(pool))
 	}
+
+	e.GET("/api/catalog", catalogHandler)
 
 	server := echo.StartConfig{
 		Address:         ":" + port,

@@ -1,42 +1,13 @@
-# React + TypeScript + Vite
+# Web de Neon Nova
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+SPA de React, TypeScript y Vite con catálogo público y panel. Instalá dependencias con `pnpm --dir apps/web install` desde la raíz. Usá `pnpm --dir apps/web dev` para trabajar con la configuración del entorno, o [el modo demo](../../README.md#arranque-local) para probar con datos locales.
 
-Currently, two official plugins are available:
+## Configuración
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` se usan en el panel actual y los recorridos que todavía leen Supabase.
+- `VITE_WHATSAPP_NUMBER` recibe el número del negocio con código de país y solo dígitos.
+- `VITE_STOREFRONT_API_URL` selecciona la URL base de Go para catálogo y checkout. En un entorno de prueba, configurala con la API de ese entorno y habilitá el origen exacto en `CHECKOUT_WEB_ORIGIN` del servidor Go. Si falta la URL, la web usa Supabase. El modo demo conserva su almacenamiento local.
 
-## React Compiler
+Para preparar PostgreSQL y probar el checkout, seguí la [guía de la API](../api/README.md). Antes de activar el checkout Go para clientes reales, verificá que el panel pueda leer y gestionar los pedidos guardados por Go. El [contrato del checkout](../../context/adr/0001-contrato-checkout-publico.md) describe las respuestas que espera la web.
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
-
-## Checkout Go en preproducción
-
-En una base de prueba vacía, ejecutá `goose -dir migrations up` desde `apps/api` con `GOOSE_DRIVER=postgres` y `GOOSE_DBSTRING` apuntando a esa base. Verificá ambas versiones con `goose -dir migrations status` y después cargá `internal/catalog/testdata/seed.sql`. Configurá `DATABASE_URL` en el servicio Go con la referencia al PostgreSQL de ese entorno y `CHECKOUT_WEB_ORIGIN` con el origen exacto de la web de prueba, por ejemplo `https://preview.example.com`, sin ruta ni barra final. La ruta de escritura se registra cuando ambas variables están configuradas.
-
-Configurá `VITE_STOREFRONT_API_URL` en la web de prueba con la URL base de la API Go. El catálogo y el checkout usan esa URL. Para repetir la prueba de contrato, usá un catálogo ficticio y ejecutá `go test -run '^TestCheckoutContract$' -count=1 -v` desde `apps/api` con `CHECKOUT_TEST_URL` y `CHECKOUT_TEST_DATABASE_URL` apuntando al mismo entorno aislado. La prueba escribe pedidos ficticios.
-
-Para habilitar el recorrido en producción, primero verificá que el panel pueda leer y gestionar los pedidos de Go. El [contrato del checkout](../../context/adr/0001-contrato-checkout-publico.md) fija la respuesta que espera la web.
+Consultá [las instrucciones de trabajo](AGENTS.md) y [los criterios de interfaz](DESIGN.md).

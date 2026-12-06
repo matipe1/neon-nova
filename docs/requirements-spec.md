@@ -1,5 +1,7 @@
 # Neon Nova - Technical & Business Requirements Specification
 
+> Especificación inicial de producto. Para pedidos, consultá las [reglas acordadas posteriormente](order-workflow.md). Para decisiones de implementación, consultá los [ADR](../context/adr/README.md).
+
 ## 1. System Overview & Architecture
 
 * **System Type:** Single Page Application (SPA) for Business Management & SaaS MVP.

@@ -29,16 +29,6 @@ type summary struct {
 	ItemsSummary  string    `json:"items_summary,omitempty"`
 }
 
-type item struct {
-	Position      int32       `json:"position"`
-	ProductID     pgtype.Text `json:"product_id"`
-	VariantID     pgtype.Text `json:"variant_id"`
-	Name          string      `json:"item_name"`
-	Quantity      int32       `json:"quantity"`
-	UnitSalePrice string      `json:"unit_sale_price"`
-	Notes         pgtype.Text `json:"notes"`
-}
-
 type cursor struct {
 	Date   time.Time
 	ID     string
@@ -120,17 +110,6 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 		if err != nil {
 			return storageError(c, err)
 		}
-		lines, err := queries.ListOrderItems(ctx, id)
-		if err != nil {
-			return storageError(c, err)
-		}
-		items := make([]item, 0, len(lines))
-		for _, line := range lines {
-			items = append(items, item{
-				Position: line.Position, ProductID: line.ProductID, VariantID: line.VariantID,
-				Name: line.ItemName, Quantity: line.Quantity, UnitSalePrice: line.UnitSalePrice, Notes: line.Notes,
-			})
-		}
 		return c.JSON(http.StatusOK, struct {
 			summary
 			Balance            string          `json:"balance"`
@@ -144,7 +123,7 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 			CustomerNotes      pgtype.Text     `json:"customer_notes"`
 			DeliveryPreference pgtype.Text     `json:"delivery_preference"`
 			PaymentPreference  pgtype.Text     `json:"payment_preference"`
-			Items              []item          `json:"items"`
+			Items              json.RawMessage `json:"items"`
 		}{
 			summary: summary{
 				ID: row.ID, Reference: row.Reference, Source: row.Source, Status: row.Status,
@@ -153,7 +132,7 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 			},
 			Balance: row.Balance, Payments: json.RawMessage(row.Payments), Version: row.Version, InternalNotes: row.InternalNotes, OriginalWebTotal: row.OriginalWebTotal,
 			QuotedTotal: row.QuotedTotal, AgreedTotal: row.AgreedTotal, UpdatedAt: row.UpdatedAt.Time, CustomerNotes: row.CustomerNotes,
-			DeliveryPreference: row.DeliveryPreference, PaymentPreference: row.PaymentPreference, Items: items,
+			DeliveryPreference: row.DeliveryPreference, PaymentPreference: row.PaymentPreference, Items: json.RawMessage(row.Items),
 		})
 	}
 }

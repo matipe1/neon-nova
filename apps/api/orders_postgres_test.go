@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,7 +38,6 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	const subject = "orders-test-admin"
 	const requestID = "11111111-2222-4333-8444-555555555555"
 	const confirmedID = "11111111-2222-4333-8444-555555555556"
-	exec("DELETE FROM nn_orders WHERE id IN ($1, $2)", requestID, confirmedID)
 	exec(`INSERT INTO nn_orders (id, checkout_signature, submitted_name, submitted_phone, status, total_price)
 		VALUES ($1, 'test', 'Cliente prueba', '3510000000', 'UNCONFIRMED', 100.50),
 		       ($2, 'test', 'Cliente prueba', '3510000001', 'CONFIRMED', 200)`, requestID, confirmedID)
@@ -82,6 +82,24 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	if len(result.Orders) != 1 || result.Orders[0].ID != requestID {
 		t.Fatalf("listado filtrado inesperado: %s", body)
 	}
+	page := func(path string) (string, string) {
+		t.Helper()
+		var result struct {
+			Orders     []struct{ ID string }
+			NextCursor string `json:"next_cursor"`
+		}
+		body := get(path, token, http.StatusOK)
+		if err := json.Unmarshal(body, &result); err != nil || len(result.Orders) != 1 {
+			t.Fatalf("página inesperada: %s", body)
+		}
+		return result.Orders[0].ID, result.NextCursor
+	}
+	first, next := page("/api/admin/orders?limit=1")
+	second, last := page("/api/admin/orders?limit=1&cursor=" + next)
+	if first == second || next == "" || last != "" {
+		t.Fatal("el cursor debe recorrer pedidos distintos y terminar al agotar los resultados")
+	}
+
 	body = get("/api/admin/orders/"+requestID, token, http.StatusOK)
 	var detail struct {
 		Items []struct {
@@ -215,17 +233,20 @@ func TestAdminOrdersPostgres(t *testing.T) {
 		"stock":[{"variant_id":"","available":3,"expected":0}]}`
 	putCatalog("products/"+productID, product, http.StatusNoContent)
 	body = get("/api/admin/catalog", token, http.StatusOK)
-	var catalog struct {
-		Products []struct {
-			ID            string
-			Slug          string
-			StockQuantity int `json:"stock_quantity"`
-		}
+	type catalogProduct struct {
+		ID            string
+		Slug          string
+		StockQuantity int `json:"stock_quantity"`
 	}
-	if err := json.Unmarshal(body, &catalog); err != nil || len(catalog.Products) == 0 ||
-		catalog.Products[0].ID != productID || catalog.Products[0].Slug != "arbol-de-prueba" || catalog.Products[0].StockQuantity != 3 {
+	var catalog struct {
+		Products []catalogProduct
+	}
+	if err := json.Unmarshal(body, &catalog); err != nil || !slices.ContainsFunc(catalog.Products, func(product catalogProduct) bool {
+		return product.ID == productID && product.Slug == "arbol-de-prueba" && product.StockQuantity == 3
+	}) {
 		t.Fatalf("catálogo administrativo inesperado: %s", body)
 	}
+
 	get("/api/admin/customers", "", http.StatusUnauthorized)
 	get("/api/admin/customers", token, http.StatusOK)
 	defer exec("DELETE FROM nn_customers WHERE phone = '+54 9 3511234599'")

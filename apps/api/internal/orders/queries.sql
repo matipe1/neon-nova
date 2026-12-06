@@ -23,7 +23,7 @@ SELECT id::text AS id, reference, source, status, submitted_name, submitted_phon
        internal_notes, CASE WHEN source = 'CATALOG' THEN total_price::text ELSE '' END AS original_web_total,
        coalesce(quoted_total::text, '')::text AS quoted_total, coalesce(agreed_total::text, '')::text AS agreed_total,
        (coalesce(agreed_total, quoted_total, total_price) - ledger.collected)::text AS balance,
-       ledger.movements::jsonb AS payments
+       ledger.movements::jsonb AS payments, lines.items::jsonb AS items
 FROM nn_orders o
 CROSS JOIN LATERAL (
     SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -33,20 +33,22 @@ CROSS JOIN LATERAL (
            coalesce(sum(CASE WHEN refund_of IS NULL THEN amount ELSE -amount END), 0) AS collected
     FROM nn_order_payments WHERE order_id = o.id
 ) ledger
+CROSS JOIN LATERAL (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+        'position', i.position, 'product_id', i.product_id, 'variant_id', i.variant_id,
+        'item_name', i.item_name, 'quantity', i.quantity, 'unit_sale_price', i.unit_sale_price::text,
+        'notes', i.notes
+    ) ORDER BY i.position), '[]'::jsonb) AS items
+    FROM (
+        SELECT position, product_id, variant_id, item_name, quantity, unit_sale_price, notes
+        FROM nn_order_budget_items WHERE order_id = o.id
+        UNION ALL
+        SELECT position, product_id, variant_id, item_name, quantity, unit_sale_price, notes
+        FROM nn_order_items WHERE order_id = o.id
+          AND NOT EXISTS (SELECT 1 FROM nn_order_budget_items WHERE order_id = o.id)
+    ) i
+) lines
 WHERE o.id = sqlc.arg(order_id)::uuid;
-
--- name: ListOrderItems :many
-SELECT position, product_id, variant_id, item_name, quantity,
-       unit_sale_price::text AS unit_sale_price, notes
-FROM nn_order_budget_items
-WHERE order_id = sqlc.arg(order_id)::uuid
-UNION ALL
-SELECT position, product_id, variant_id, item_name, quantity,
-       unit_sale_price::text AS unit_sale_price, notes
-FROM nn_order_items
-WHERE order_id = sqlc.arg(order_id)::uuid
-  AND NOT EXISTS (SELECT 1 FROM nn_order_budget_items WHERE order_id = sqlc.arg(order_id)::uuid)
-ORDER BY position;
 
 -- name: CreateManualOrder :one
 SELECT nn_create_manual_order(sqlc.arg(payload)::jsonb)::jsonb;

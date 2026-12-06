@@ -79,7 +79,7 @@ func main() {
 				log.Fatal("no se pudo configurar el login de Google")
 			}
 
-			registerOrders(e, pool, queries, adminSubject)
+			registerOrders(e, pool, queries, adminSubject, webOrigin)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -104,9 +104,12 @@ func main() {
 	}
 }
 
-func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject string) {
+func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, webOrigin string) {
 	queries := ordersdb.New(pool)
 	canRead := auth.RequirePermission(sessions, adminSubject, auth.OrdersRead)
 	e.GET("/api/admin/orders", orders.List(queries), canRead)
 	e.GET("/api/admin/orders/:orderId", orders.Get(queries), canRead)
+	canWrite := auth.RequirePermission(sessions, adminSubject, auth.OrdersWrite)
+	e.POST("/api/admin/orders", orders.CreateManual(queries), canWrite, auth.RequireOrigin(webOrigin))
+	e.PUT("/api/admin/orders/:orderId/budget", orders.UpdateBudget(queries), canWrite, auth.RequireOrigin(webOrigin))
 }

@@ -1,0 +1,130 @@
+package orders
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/labstack/echo/v5"
+
+	"github.com/matipe1/neon-nova/apps/api/internal/orders/db"
+)
+
+var pricePattern = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
+
+type orderLine struct {
+	ProductID     string `json:"product_id"`
+	VariantID     string `json:"variant_id"`
+	ItemName      string `json:"item_name"`
+	Quantity      int    `json:"quantity"`
+	UnitSalePrice string `json:"unit_sale_price"`
+	Notes         string `json:"notes"`
+}
+
+type budget struct {
+	Version       int32       `json:"version"`
+	InternalNotes string      `json:"internal_notes"`
+	Items         []orderLine `json:"items"`
+}
+
+func (b *budget) valid() bool {
+	if len(b.Items) < 1 || len(b.Items) > 100 || len(b.InternalNotes) > 4000 {
+		return false
+	}
+	for index := range b.Items {
+		line := &b.Items[index]
+		line.ItemName = strings.TrimSpace(line.ItemName)
+		if line.ItemName == "" || len(line.ItemName) > 240 || line.Quantity < 1 || line.Quantity > 99 ||
+			!pricePattern.MatchString(line.UnitSalePrice) || strings.Trim(line.UnitSalePrice, "0.") == "" ||
+			len(line.ProductID) > 180 || len(line.VariantID) > 180 || len(line.Notes) > 1000 ||
+			(line.ProductID == "" && line.VariantID != "") {
+			return false
+		}
+	}
+	return true
+}
+
+func decode(c *echo.Context, value any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Response(), c.Request().Body, 128<<10))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(value) == nil && decoder.Decode(new(json.RawMessage)) == io.EOF
+}
+
+func CreateManual(queries *db.Queries) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		var input struct {
+			budget
+			RequestID     string `json:"request_id"`
+			CustomerName  string `json:"customer_name"`
+			CustomerPhone string `json:"customer_phone"`
+			Status        string `json:"status"`
+		}
+		if !decode(c, &input) || !input.budget.valid() || input.Status != "BUDGETED" {
+			return echo.NewHTTPError(http.StatusBadRequest, "Pedido manual inválido")
+		}
+		input.CustomerName = strings.TrimSpace(input.CustomerName)
+		input.CustomerPhone = strings.TrimSpace(input.CustomerPhone)
+		var id pgtype.UUID
+		if id.Scan(input.RequestID) != nil || !id.Valid || input.CustomerName == "" || len(input.CustomerName) > 180 ||
+			input.CustomerPhone == "" || len(input.CustomerPhone) > 60 {
+			return echo.NewHTTPError(http.StatusBadRequest, "Datos de contacto o referencia inválidos")
+		}
+		payload, err := json.Marshal(input)
+		if err != nil {
+			return storageError(c, err)
+		}
+		raw, err := queries.CreateManualOrder(c.Request().Context(), payload)
+		if err != nil {
+			return storageError(c, err)
+		}
+		var result struct {
+			ID        string `json:"id"`
+			Reference string `json:"reference"`
+			Created   bool   `json:"created"`
+			Conflict  bool   `json:"conflict,omitempty"`
+		}
+		if err := json.Unmarshal(raw, &result); err != nil {
+			return storageError(c, err)
+		}
+		if result.Conflict {
+			return echo.NewHTTPError(http.StatusConflict, "La referencia de solicitud ya está en uso")
+		}
+		status := http.StatusOK
+		if result.Created {
+			status = http.StatusCreated
+		}
+		return c.JSON(status, result)
+	}
+}
+
+func UpdateBudget(queries *db.Queries) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		var id pgtype.UUID
+		var input budget
+		if id.Scan(c.Param("orderId")) != nil || !id.Valid || !decode(c, &input) || input.Version < 1 || !input.valid() {
+			return echo.NewHTTPError(http.StatusBadRequest, "Presupuesto inválido")
+		}
+		payload, err := json.Marshal(input)
+		if err != nil {
+			return storageError(c, err)
+		}
+		result, err := queries.UpdateOrderBudget(c.Request().Context(), db.UpdateOrderBudgetParams{OrderID: id, Payload: payload})
+		if err != nil {
+			return storageError(c, err)
+		}
+		switch result {
+		case "updated":
+			return c.JSON(http.StatusOK, struct {
+				Status  string `json:"status"`
+				Version int32  `json:"version"`
+			}{Status: "BUDGETED", Version: input.Version + 1})
+		case "not_found":
+			return echo.NewHTTPError(http.StatusNotFound, "Pedido no encontrado")
+		default:
+			return echo.NewHTTPError(http.StatusConflict, "El pedido cambió o ya no admite un presupuesto")
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -48,7 +49,7 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	defer exec("DELETE FROM nn_orders WHERE id IN ($1, $2)", requestID, confirmedID)
 
 	router := echo.New()
-	registerOrders(router, pool, authdb.New(pool), subject)
+	registerOrders(router, pool, authdb.New(pool), subject, "https://panel.example")
 	get := func(path, session string, status int) []byte {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)
@@ -88,4 +89,42 @@ func TestAdminOrdersPostgres(t *testing.T) {
 		t.Fatalf("precio histórico inesperado: %s", body)
 	}
 	get("/api/admin/orders/11111111-2222-4333-8444-555555555557", token, http.StatusNotFound)
+	const manualID = "11111111-2222-4333-8444-555555555558"
+	defer exec("DELETE FROM nn_orders WHERE id = $1", manualID)
+	post := func(origin, payload string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/orders", strings.NewReader(payload))
+		req.Header.Set("Origin", origin)
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("crear pedido: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	payload := `{"request_id":"` + manualID + `","customer_name":"Cliente manual","customer_phone":"3511234567","status":"BUDGETED","items":[{"item_name":"Pieza única","quantity":2,"unit_sale_price":"120.50"}]}`
+	post("https://other.example", payload, http.StatusForbidden)
+	post("https://panel.example", payload, http.StatusCreated)
+	post("https://panel.example", payload, http.StatusOK)
+	post("https://panel.example", strings.Replace(payload, "120.50", "121.50", 1), http.StatusConflict)
+	body = get("/api/admin/orders/"+manualID, token, http.StatusOK)
+	if !strings.Contains(string(body), `"total_price":"241.00"`) {
+		t.Fatalf("total manual inesperado: %s", body)
+	}
+	budget := `{"version":1,"items":[{"item_name":"Pieza cotizada","quantity":1,"unit_sale_price":"125.00"}]}`
+	for _, want := range []int{http.StatusOK, http.StatusConflict} {
+		req := httptest.NewRequest(http.MethodPut, "/api/admin/orders/"+requestID+"/budget", strings.NewReader(budget))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("presupuesto: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	body = get("/api/admin/orders/"+requestID, token, http.StatusOK)
+	if !strings.Contains(string(body), `"original_web_total":"100.50"`) ||
+		!strings.Contains(string(body), `"quoted_total":"125.00"`) {
+		t.Fatalf("precios original y cotizado inesperados: %s", body)
+	}
 }

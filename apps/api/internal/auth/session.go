@@ -88,7 +88,10 @@ func panelRole(c *echo.Context, queries *db.Queries, adminSubject string) (strin
 	return "admin", nil
 }
 
-const OrdersRead = "orders:read"
+const (
+	OrdersRead  = "orders:read"
+	OrdersWrite = "orders:write"
+)
 
 func RequirePermission(queries *db.Queries, adminSubject, permission string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -97,7 +100,7 @@ func RequirePermission(queries *db.Queries, adminSubject, permission string) ech
 			if err != nil {
 				return err
 			}
-			if role != "admin" || permission != OrdersRead {
+			if role != "admin" || (permission != OrdersRead && permission != OrdersWrite) {
 				return echo.NewHTTPError(http.StatusForbidden, "Permiso insuficiente")
 			}
 			return next(c)
@@ -134,4 +137,15 @@ func logout(c *echo.Context, queries *db.Queries, webOrigin string) error {
 		SameSite: http.SameSiteLaxMode,
 	})
 	return c.NoContent(http.StatusNoContent)
+}
+
+func RequireOrigin(origin string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			if c.Request().Header.Get("Origin") != origin {
+				return echo.NewHTTPError(http.StatusForbidden, "Origen no autorizado")
+			}
+			return next(c)
+		}
+	}
 }

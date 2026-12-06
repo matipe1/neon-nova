@@ -31,7 +31,7 @@ type summary struct {
 
 type item struct {
 	Position      int32       `json:"position"`
-	ProductID     string      `json:"product_id"`
+	ProductID     pgtype.Text `json:"product_id"`
 	VariantID     pgtype.Text `json:"variant_id"`
 	Name          string      `json:"item_name"`
 	Quantity      int32       `json:"quantity"`
@@ -133,6 +133,11 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 		}
 		return c.JSON(http.StatusOK, struct {
 			summary
+			Version            int32       `json:"version"`
+			InternalNotes      pgtype.Text `json:"internal_notes"`
+			OriginalWebTotal   string      `json:"original_web_total,omitempty"`
+			QuotedTotal        string      `json:"quoted_total,omitempty"`
+			AgreedTotal        string      `json:"agreed_total,omitempty"`
 			UpdatedAt          time.Time   `json:"updated_at"`
 			CustomerNotes      pgtype.Text `json:"customer_notes"`
 			DeliveryPreference pgtype.Text `json:"delivery_preference"`
@@ -144,7 +149,8 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 				CustomerName: row.SubmittedName, CustomerPhone: row.SubmittedPhone,
 				CreatedAt: row.CreatedAt.Time, TotalPrice: row.TotalPrice, IsPaid: row.IsPaid,
 			},
-			UpdatedAt: row.UpdatedAt.Time, CustomerNotes: row.CustomerNotes,
+			Version: row.Version, InternalNotes: row.InternalNotes, OriginalWebTotal: row.OriginalWebTotal,
+			QuotedTotal: row.QuotedTotal, AgreedTotal: row.AgreedTotal, UpdatedAt: row.UpdatedAt.Time, CustomerNotes: row.CustomerNotes,
 			DeliveryPreference: row.DeliveryPreference, PaymentPreference: row.PaymentPreference, Items: items,
 		})
 	}

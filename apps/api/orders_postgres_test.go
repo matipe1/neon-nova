@@ -160,4 +160,29 @@ func TestAdminOrdersPostgres(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), "SELECT available FROM nn_finished_stock WHERE product_id = 'orders-test-stock'").Scan(&available); err != nil || available != 2 {
 		t.Fatalf("stock tras cancelar: %d, error: %v", available, err)
 	}
+	defer exec("DELETE FROM nn_order_payments WHERE order_id = $1", requestID)
+	const paymentID = "11111111-2222-4333-8444-555555555559"
+	const refundID = "11111111-2222-4333-8444-555555555560"
+	movement := func(path, payload string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/orders/"+path, strings.NewReader(payload))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("movimiento: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	payment := `{"request_id":"` + paymentID + `","amount":"50.00","method":"TRANSFER","occurred_at":"2026-01-01T12:00:00Z"}`
+	movement(manualID+"/payments", payment, http.StatusConflict)
+	movement(requestID+"/payments", payment, http.StatusCreated)
+	movement(requestID+"/payments", payment, http.StatusOK)
+	movement(requestID+"/payments", strings.Replace(payment, "50.00", "55.00", 1), http.StatusConflict)
+	refund := `{"request_id":"` + refundID + `","amount":"20.00","occurred_at":"2026-01-01T12:00:00Z"}`
+	movement(requestID+"/payments/"+paymentID+"/refunds", refund, http.StatusCreated)
+	body = get("/api/admin/orders/"+requestID, token, http.StatusOK)
+	if !strings.Contains(string(body), `"balance":"95.00"`) {
+		t.Fatalf("saldo inesperado: %s", body)
+	}
 }

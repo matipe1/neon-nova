@@ -113,4 +113,7 @@ func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, 
 	e.POST("/api/admin/orders", orders.CreateManual(queries), canWrite, auth.RequireOrigin(webOrigin))
 	e.PUT("/api/admin/orders/:orderId/budget", orders.UpdateBudget(queries), canWrite, auth.RequireOrigin(webOrigin))
 	e.PATCH("/api/admin/orders/:orderId/status", orders.ChangeStatus(queries), canWrite, auth.RequireOrigin(webOrigin))
+	canCollect := auth.RequirePermission(sessions, adminSubject, auth.OrdersPaymentsWrite)
+	e.POST("/api/admin/orders/:orderId/payments", orders.RecordPayment(queries, false), canCollect, auth.RequireOrigin(webOrigin))
+	e.POST("/api/admin/orders/:orderId/payments/:paymentId/refunds", orders.RecordPayment(queries, true), canCollect, auth.RequireOrigin(webOrigin))
 }

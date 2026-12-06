@@ -133,23 +133,25 @@ func Get(queries *db.Queries) echo.HandlerFunc {
 		}
 		return c.JSON(http.StatusOK, struct {
 			summary
-			Version            int32       `json:"version"`
-			InternalNotes      pgtype.Text `json:"internal_notes"`
-			OriginalWebTotal   string      `json:"original_web_total,omitempty"`
-			QuotedTotal        string      `json:"quoted_total,omitempty"`
-			AgreedTotal        string      `json:"agreed_total,omitempty"`
-			UpdatedAt          time.Time   `json:"updated_at"`
-			CustomerNotes      pgtype.Text `json:"customer_notes"`
-			DeliveryPreference pgtype.Text `json:"delivery_preference"`
-			PaymentPreference  pgtype.Text `json:"payment_preference"`
-			Items              []item      `json:"items"`
+			Balance            string          `json:"balance"`
+			Payments           json.RawMessage `json:"payments"`
+			Version            int32           `json:"version"`
+			InternalNotes      pgtype.Text     `json:"internal_notes"`
+			OriginalWebTotal   string          `json:"original_web_total,omitempty"`
+			QuotedTotal        string          `json:"quoted_total,omitempty"`
+			AgreedTotal        string          `json:"agreed_total,omitempty"`
+			UpdatedAt          time.Time       `json:"updated_at"`
+			CustomerNotes      pgtype.Text     `json:"customer_notes"`
+			DeliveryPreference pgtype.Text     `json:"delivery_preference"`
+			PaymentPreference  pgtype.Text     `json:"payment_preference"`
+			Items              []item          `json:"items"`
 		}{
 			summary: summary{
 				ID: row.ID, Reference: row.Reference, Source: row.Source, Status: row.Status,
 				CustomerName: row.SubmittedName, CustomerPhone: row.SubmittedPhone,
 				CreatedAt: row.CreatedAt.Time, TotalPrice: row.TotalPrice, IsPaid: row.IsPaid,
 			},
-			Version: row.Version, InternalNotes: row.InternalNotes, OriginalWebTotal: row.OriginalWebTotal,
+			Balance: row.Balance, Payments: json.RawMessage(row.Payments), Version: row.Version, InternalNotes: row.InternalNotes, OriginalWebTotal: row.OriginalWebTotal,
 			QuotedTotal: row.QuotedTotal, AgreedTotal: row.AgreedTotal, UpdatedAt: row.UpdatedAt.Time, CustomerNotes: row.CustomerNotes,
 			DeliveryPreference: row.DeliveryPreference, PaymentPreference: row.PaymentPreference, Items: items,
 		})

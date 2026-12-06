@@ -21,9 +21,19 @@ SELECT id::text AS id, reference, source, status, submitted_name, submitted_phon
        customer_notes, delivery_preference, payment_preference, created_at, updated_at,
        coalesce(agreed_total, quoted_total, total_price)::text AS total_price, is_paid, version,
        internal_notes, CASE WHEN source = 'CATALOG' THEN total_price::text ELSE '' END AS original_web_total,
-       coalesce(quoted_total::text, '')::text AS quoted_total, coalesce(agreed_total::text, '')::text AS agreed_total
-FROM nn_orders
-WHERE id = sqlc.arg(order_id)::uuid;
+       coalesce(quoted_total::text, '')::text AS quoted_total, coalesce(agreed_total::text, '')::text AS agreed_total,
+       (coalesce(agreed_total, quoted_total, total_price) - ledger.collected)::text AS balance,
+       ledger.movements::jsonb AS payments
+FROM nn_orders o
+CROSS JOIN LATERAL (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+               'id', id, 'refund_of', refund_of, 'amount', amount::text, 'method', method,
+               'occurred_at', occurred_at, 'notes', notes
+           ) ORDER BY occurred_at, id), '[]'::jsonb) AS movements,
+           coalesce(sum(CASE WHEN refund_of IS NULL THEN amount ELSE -amount END), 0) AS collected
+    FROM nn_order_payments WHERE order_id = o.id
+) ledger
+WHERE o.id = sqlc.arg(order_id)::uuid;
 
 -- name: ListOrderItems :many
 SELECT position, product_id, variant_id, item_name, quantity,
@@ -46,3 +56,6 @@ SELECT nn_update_order_budget(sqlc.arg(order_id)::uuid, sqlc.arg(payload)::jsonb
 
 -- name: ChangeOrderStatus :one
 SELECT nn_change_order_status(sqlc.arg(order_id)::uuid, sqlc.arg(version)::integer, sqlc.arg(status)::text)::text;
+
+-- name: RecordOrderPayment :one
+SELECT nn_record_order_payment(sqlc.arg(order_id)::uuid, sqlc.narg(refund_of)::uuid, sqlc.arg(payload)::jsonb)::jsonb;

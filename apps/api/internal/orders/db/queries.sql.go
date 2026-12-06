@@ -44,9 +44,19 @@ SELECT id::text AS id, reference, source, status, submitted_name, submitted_phon
        customer_notes, delivery_preference, payment_preference, created_at, updated_at,
        coalesce(agreed_total, quoted_total, total_price)::text AS total_price, is_paid, version,
        internal_notes, CASE WHEN source = 'CATALOG' THEN total_price::text ELSE '' END AS original_web_total,
-       coalesce(quoted_total::text, '')::text AS quoted_total, coalesce(agreed_total::text, '')::text AS agreed_total
-FROM nn_orders
-WHERE id = $1::uuid
+       coalesce(quoted_total::text, '')::text AS quoted_total, coalesce(agreed_total::text, '')::text AS agreed_total,
+       (coalesce(agreed_total, quoted_total, total_price) - ledger.collected)::text AS balance,
+       ledger.movements::jsonb AS payments
+FROM nn_orders o
+CROSS JOIN LATERAL (
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+               'id', id, 'refund_of', refund_of, 'amount', amount::text, 'method', method,
+               'occurred_at', occurred_at, 'notes', notes
+           ) ORDER BY occurred_at, id), '[]'::jsonb) AS movements,
+           coalesce(sum(CASE WHEN refund_of IS NULL THEN amount ELSE -amount END), 0) AS collected
+    FROM nn_order_payments WHERE order_id = o.id
+) ledger
+WHERE o.id = $1::uuid
 `
 
 type GetOrderRow struct {
@@ -68,6 +78,8 @@ type GetOrderRow struct {
 	OriginalWebTotal   string
 	QuotedTotal        string
 	AgreedTotal        string
+	Balance            string
+	Payments           []byte
 }
 
 func (q *Queries) GetOrder(ctx context.Context, orderID pgtype.UUID) (GetOrderRow, error) {
@@ -92,6 +104,8 @@ func (q *Queries) GetOrder(ctx context.Context, orderID pgtype.UUID) (GetOrderRo
 		&i.OriginalWebTotal,
 		&i.QuotedTotal,
 		&i.AgreedTotal,
+		&i.Balance,
+		&i.Payments,
 	)
 	return i, err
 }
@@ -221,6 +235,23 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordOrderPayment = `-- name: RecordOrderPayment :one
+SELECT nn_record_order_payment($1::uuid, $2::uuid, $3::jsonb)::jsonb
+`
+
+type RecordOrderPaymentParams struct {
+	OrderID  pgtype.UUID
+	RefundOf pgtype.UUID
+	Payload  []byte
+}
+
+func (q *Queries) RecordOrderPayment(ctx context.Context, arg RecordOrderPaymentParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, recordOrderPayment, arg.OrderID, arg.RefundOf, arg.Payload)
+	var column_1 []byte
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const updateOrderBudget = `-- name: UpdateOrderBudget :one

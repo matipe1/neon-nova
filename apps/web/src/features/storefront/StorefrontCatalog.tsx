@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, ShoppingBag } from 'lucide-react'
 import { listCatalog } from '@/features/products/catalogData'
 import type { CatalogProduct } from '@/features/products/catalogData'
 import { demoMode } from '@/lib/demoMode'
+import { StorefrontFooter } from './StorefrontFooter'
 import { StorefrontHeader } from './StorefrontHeader'
 import { storefrontApiUrl } from './storefrontApi'
 import { whatsappUrl } from './whatsapp'
@@ -249,7 +250,7 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
     : view === 'done' ? 'Pedido guardado' : selectedProduct?.name ?? selectedCategory?.name ?? 'Categorías'
 
   return (
-    <div className="storefront catalog-store">
+    <div className="storefront catalog-store" id="inicio">
       <div className="catalog-header"><StorefrontHeader /></div>
       <main className="shell catalog">
         {view === 'catalog' && (selectedProduct || category) && (
@@ -378,16 +379,13 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
           <Link className="catalog-back" to="/catalogo" search={{ categoria: undefined }} onClick={() => navigate('catalog')}>Volver a categorías</Link>
         </div>}
       </main>
-      <footer className="shell footer home-footer">
-        <span>© NeonNova 3D</span>
-        <Link to="/" hash="como-pedir">Cómo hacer un pedido</Link>
-      </footer>
       {!productNotFound && view === 'catalog' && unitCount > 0 && (
         <div className="catalog-cart-bar"><div className="shell catalog-actions">
           <button className="button primary" onClick={() => navigate('cart')}><ShoppingBag size={18} aria-hidden="true" /> <span>Ver mi pedido ({unitCount})</span></button>
           <strong>{formatMoney(total)}</strong>
         </div></div>
       )}
+      <StorefrontFooter />
     </div>
   )
 }

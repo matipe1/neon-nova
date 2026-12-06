@@ -1,4 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import { demoMode } from '@/lib/demoMode'
+import { storefrontApiUrl } from './storefrontApi'
+import { whatsappUrl } from './whatsapp'
 import logo from './logo.png'
 
 export function StorefrontHeader({ isHome = false }: { isHome?: boolean }) {
@@ -10,7 +13,7 @@ export function StorefrontHeader({ isHome = false }: { isHome?: boolean }) {
           <>
             <Link to="/catalogo">Catálogo</Link>
             <a href="#nosotros">Nosotros</a>
-            <a href="#contacto">Contacto</a>
+            <a href="#contacto">A medida</a>
           </>
         ) : (
           <>
@@ -18,6 +21,10 @@ export function StorefrontHeader({ isHome = false }: { isHome?: boolean }) {
             <Link to="/" hash="como-pedir">Cómo pedir</Link>
             <Link to="/" hash="contacto">Contacto</Link>
           </>
+        )}
+        {!isHome && !demoMode && storefrontApiUrl && whatsappUrl && (
+          <a href={whatsappUrl + '?text=' + encodeURIComponent('¡Hola! Quiero consultar por un trabajo a medida.')}
+            target="_blank" rel="noopener noreferrer">Trabajos a medida</a>
         )}
       </nav>
     </header>

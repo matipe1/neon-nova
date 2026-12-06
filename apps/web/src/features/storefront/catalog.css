@@ -1,4 +1,5 @@
-.catalog-store .catalog { min-height: 65vh; padding-bottom: 5rem; }
+.catalog-store { display: flex; flex-direction: column; min-height: 100svh; }
+.catalog-store .catalog { flex: 1; padding-bottom: clamp(3rem, 7vw, 5rem); }
 .catalog-store .catalog h1 { overflow-wrap: anywhere; }
 .catalog-store .catalog-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
 .catalog-store :is(.catalog-products, .catalog-categories, .catalog-detail) { margin-top: 1.35rem; }

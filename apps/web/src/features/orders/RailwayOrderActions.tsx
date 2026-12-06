@@ -1,3 +1,5 @@
+import BadgeStatus from '@/components/ui/BadgeStatus'
+import type { OrderStatus } from '@/types/domain'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useInventory } from '@/features/products/catalogData'
@@ -180,13 +182,13 @@ export function RailwayNewOrder() {
   return <div className="space-y-5"><Link className="underline" to="/orders">Volver a pedidos</Link><h1 className="text-3xl font-bold">Crear pedido</h1><RailwayBudgetForm /></div>
 }
 
-const actions: Partial<Record<string, [string, string][]>> = {
+const actions: Partial<Record<OrderStatus, [OrderStatus, string][]>> = {
   UNCONFIRMED: [['CONFIRMED', 'Confirmar pedido'], ['REJECTED', 'Rechazar solicitud']],
   BUDGETED: [['CONFIRMED', 'Confirmar pedido'], ['REJECTED', 'Rechazar presupuesto']],
   CONFIRMED: [['CANCELLED', 'Cancelar pedido']],
 }
 
-export function RailwayOrderStatusActions({ order }: { order: { id: string; status: string; version: number } }) {
+export function RailwayOrderStatusActions({ order }: { order: { id: string; status: OrderStatus; version: number } }) {
   const writer = useOrderWrite()
   const [completing, setCompleting] = useState(false)
   return (
@@ -233,7 +235,7 @@ export function RailwayOrderPayments({ order }: {
   }
 
   return (
-    <section className="max-w-3xl space-y-4 rounded-xl border border-zinc-800 p-5">
+    <section id="cobros" className="max-w-3xl scroll-mt-5 space-y-4 rounded-xl border border-zinc-800 p-5">
       <h2 className="text-xl font-bold">Cobros y devoluciones</h2>
       <p>Saldo pendiente · {format.format(Number(order.balance))}</p>
       {order.payments.length > 0 && (
@@ -315,5 +317,38 @@ function CompletionForm({ order }: { order: { id: string; version: number } }) {
       </div>
       {writer.error && <p role="alert">{writer.error}</p>}
     </form>
+  )
+}
+
+export function RailwayQuickOrderStatus({ id, status }: { id: string; status: OrderStatus }) {
+  const writer = useOrderWrite()
+  const [error, setError] = useState('')
+  const [checking, setChecking] = useState(false)
+  const next = actions[status]?.map(([value]) => value) ?? []
+
+  async function update(value: OrderStatus) {
+    setError('')
+    setChecking(true)
+    try {
+      const current = await panelRequest<{ status: OrderStatus; version: number }>('/orders/' + id)
+      if (current.status !== status) {
+        setError('El estado cambió. Actualizá el listado.')
+        return
+      }
+      await writer.save('/' + id + '/status', 'PATCH', { status: value, version: current.version })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo comprobar el pedido.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  if (!next.length) return <BadgeStatus status={status} size="sm" />
+  return (
+    <>
+      <BadgeStatus status={status} size="sm" options={[status, ...next]} disabled={checking || writer.busy}
+        onChange={(value) => void update(value)} />
+      {(error || writer.error) && <p className="mt-1 text-xs text-red-300" role="alert">{error || writer.error}</p>}
+    </>
   )
 }

@@ -1,11 +1,12 @@
-import { Link } from '@tanstack/react-router'
+import { CircleCheck, Eye } from 'lucide-react'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PanelFilterSelect } from '@/components/ui/PanelFilters'
-import { PanelTable, RecordIdentity, tableCellStyle, tableRowStyle } from '@/components/ui/PanelTable'
+import { PanelTable, RecordIdentity, tableActionClass, tableCellStyle, tableRowStyle } from '@/components/ui/PanelTable'
 import BadgeStatus from '@/components/ui/BadgeStatus'
 import type { OrderStatus } from '@/types/domain'
-import { RailwayBudgetForm, RailwayOrderPayments, RailwayOrderStatusActions, type BudgetLine, type Payment } from './RailwayOrderActions'
+import { RailwayBudgetForm, RailwayOrderPayments, RailwayOrderStatusActions, RailwayQuickOrderStatus, type BudgetLine, type Payment } from './RailwayOrderActions'
 import { orderStatusLabels } from './orderStatus'
 
 interface OrderSummary {
@@ -18,6 +19,7 @@ interface OrderSummary {
   created_at: string
   total_price: string
   items_summary?: string
+  is_paid: boolean
 }
 
 interface OrderDetail extends OrderSummary {
@@ -65,7 +67,7 @@ export function RailwayOrderList() {
   const orders = query.data?.pages.flatMap((page) => page.orders) ?? []
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">Pedidos y presupuestos</h1>
         <Link className="rounded-lg bg-violet-700 px-4 py-2 text-white" to="/orders/new">Crear pedido</Link>
@@ -79,15 +81,38 @@ export function RailwayOrderList() {
       {query.isPending && <p role="status">Cargando pedidos…</p>}
       {query.isError && <p role="alert">No se pudieron consultar los pedidos. <button className="underline" onClick={() => void query.refetch()}>Reintentar</button></p>}
       {query.data && (
-        <PanelTable headings={['Referencia', 'Cliente', 'Ítems', 'Total', 'Estado', 'Fecha']} empty={orders.length ? undefined : 'No hay pedidos para este filtro.'}>
+        <PanelTable headings={['Cliente', 'Ítems del pedido', 'Total', 'Estado', 'Fecha', 'Acciones']} empty={orders.length ? undefined : 'No hay pedidos para este filtro.'}>
           {orders.map((order) => (
             <tr key={order.id} style={tableRowStyle}>
-              <td style={tableCellStyle}><Link className="underline" to="/orders/$orderId" params={{ orderId: order.id }}>{order.reference}</Link></td>
-              <td style={tableCellStyle}><RecordIdentity name={order.customer_name} phone={order.customer_phone} /></td>
-              <td style={tableCellStyle}>{order.items_summary || 'Sin ítems'}</td>
-              <td style={tableCellStyle}>{money.format(Number(order.total_price))}</td>
-              <td style={tableCellStyle}><BadgeStatus status={order.status} size="sm" /></td>
+              <td style={tableCellStyle}>
+                <RecordIdentity name={order.customer_name} phone={order.customer_phone} />
+                <span className="text-xs text-zinc-400">{order.reference}</span>
+              </td>
+              <td style={tableCellStyle}>
+                <span className="block max-w-56 truncate text-[13px] text-zinc-400" title={order.items_summary}>
+                  {order.items_summary || 'Sin ítems'}
+                </span>
+              </td>
+              <td style={tableCellStyle}>
+                <strong className="whitespace-nowrap text-[15px] text-green-400 tabular-nums">{money.format(Number(order.total_price))}</strong>
+              </td>
+              <td style={tableCellStyle}><RailwayQuickOrderStatus id={order.id} status={order.status} /></td>
               <td style={tableCellStyle}>{date.format(new Date(order.created_at))}</td>
+              <td style={tableCellStyle}>
+                <div className="flex justify-end gap-2">
+                  <Link
+                    className={tableActionClass + (order.is_paid ? ' border-emerald-700 bg-emerald-950 text-emerald-300' : ' border-zinc-700 text-zinc-300 hover:bg-zinc-800')}
+                    to="/orders/$orderId" params={{ orderId: order.id }} hash="cobros"
+                    aria-label={order.is_paid ? 'Ver cobros del pedido saldado' : 'Ver cobros del pedido'}
+                    title={order.is_paid ? 'Pedido saldado · Ver cobros' : 'Ver cobros'}
+                  ><CircleCheck size={17} aria-hidden="true" /></Link>
+                  <Link
+                    className={tableActionClass + ' border-zinc-700 text-zinc-200 hover:bg-zinc-800'}
+                    to="/orders/$orderId" params={{ orderId: order.id }}
+                    aria-label={'Ver detalle de ' + order.reference} title="Ver detalle"
+                  ><Eye size={17} aria-hidden="true" /></Link>
+                </div>
+              </td>
             </tr>
           ))}
         </PanelTable>
@@ -108,8 +133,13 @@ export function RailwayOrderDetail({ orderId }: { orderId: string }) {
     retry: false,
   })
   const order = query.data
+  const hash = useRouterState({ select: ({ location }) => location.hash })
+  useEffect(() => {
+    if (order && hash === 'cobros') document.getElementById('cobros')?.scrollIntoView()
+  }, [order, hash])
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 px-4 py-5 sm:px-6">
       <Link className="underline" to="/orders">Volver a pedidos</Link>
       {query.isPending && <p role="status">Cargando pedido…</p>}
       {query.isError && <p role="alert">No se pudo consultar este pedido. <button className="underline" onClick={() => void query.refetch()}>Reintentar</button></p>}

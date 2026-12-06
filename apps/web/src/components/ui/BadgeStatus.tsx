@@ -5,6 +5,8 @@ import { editableStatuses, orderStatusLabels } from '@/features/orders/orderStat
 interface Props {
   status: OrderStatus;
   size?: 'sm' | 'md' | 'lg';
+  options?: OrderStatus[];
+  disabled?: boolean;
   onChange?: (newStatus: OrderStatus) => void;
 }
 
@@ -40,7 +42,7 @@ const statusConfig = {
   },
 } satisfies Record<OrderStatus, StatusConfig>;
 
-export const BadgeStatus = ({ status, size = 'md', onChange }: Props) => {
+export const BadgeStatus = ({ status, size = 'md', options, disabled, onChange }: Props) => {
   const config = statusConfig[status] || statusConfig.BUDGETED;
 
   const sizeStyles: Record<string, React.CSSProperties> = {
@@ -68,11 +70,12 @@ export const BadgeStatus = ({ status, size = 'md', onChange }: Props) => {
         <select
           aria-label="Cambiar estado del pedido"
           value={status}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value as OrderStatus)}
           className="w-full cursor-pointer appearance-none pr-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
           style={{ ...commonStyle, paddingRight: '28px' }}
         >
-          {editableStatuses(status).map((option) => (
+          {(options ?? editableStatuses(status)).map((option) => (
             <option key={option} value={option} style={{ backgroundColor: '#18181b', color: statusConfig[option].textColor }}>
               {orderStatusLabels[option]}
             </option>

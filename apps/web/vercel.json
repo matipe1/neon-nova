@@ -1,5 +1,12 @@
 {
   "rewrites": [
+    {
+      "source": "/api/auth/:path*",
+      "has": [
+        { "type": "host", "value": "neon-nova.vercel.app" }
+      ],
+      "destination": "https://kind-courtesy-pre-production.up.railway.app/api/auth/:path*"
+    },
     { "source": "/catalogo/:path*", "destination": "/index.html" },
     { "source": "/panel", "destination": "/index.html" }
   ]

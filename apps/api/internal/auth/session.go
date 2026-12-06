@@ -88,20 +88,14 @@ func panelRole(c *echo.Context, queries *db.Queries, adminSubject string) (strin
 	return "admin", nil
 }
 
-const (
-	OrdersRead          = "orders:read"
-	OrdersWrite         = "orders:write"
-	OrdersPaymentsWrite = "orders:payments:write"
-)
-
-func RequirePermission(queries *db.Queries, adminSubject, permission string) echo.MiddlewareFunc {
+func RequirePermission(queries *db.Queries, adminSubject string, grants map[string]bool, permission string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			role, err := panelRole(c, queries, adminSubject)
 			if err != nil {
 				return err
 			}
-			if role != "admin" || (permission != OrdersRead && permission != OrdersWrite && permission != OrdersPaymentsWrite) {
+			if role != "admin" || !grants[permission] {
 				return echo.NewHTTPError(http.StatusForbidden, "Permiso insuficiente")
 			}
 			return next(c)

@@ -106,14 +106,15 @@ func main() {
 
 func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject, webOrigin string) {
 	queries := ordersdb.New(pool)
-	canRead := auth.RequirePermission(sessions, adminSubject, auth.OrdersRead)
+	grants := map[string]bool{"orders:read": true, "orders:write": true, "orders:payments:write": true}
+	canRead := auth.RequirePermission(sessions, adminSubject, grants, "orders:read")
 	e.GET("/api/admin/orders", orders.List(queries), canRead)
 	e.GET("/api/admin/orders/:orderId", orders.Get(queries), canRead)
-	canWrite := auth.RequirePermission(sessions, adminSubject, auth.OrdersWrite)
+	canWrite := auth.RequirePermission(sessions, adminSubject, grants, "orders:write")
 	e.POST("/api/admin/orders", orders.CreateManual(queries), canWrite, auth.RequireOrigin(webOrigin))
 	e.PUT("/api/admin/orders/:orderId/budget", orders.UpdateBudget(queries), canWrite, auth.RequireOrigin(webOrigin))
 	e.PATCH("/api/admin/orders/:orderId/status", orders.ChangeStatus(queries), canWrite, auth.RequireOrigin(webOrigin))
-	canCollect := auth.RequirePermission(sessions, adminSubject, auth.OrdersPaymentsWrite)
+	canCollect := auth.RequirePermission(sessions, adminSubject, grants, "orders:payments:write")
 	e.POST("/api/admin/orders/:orderId/payments", orders.RecordPayment(queries, false), canCollect, auth.RequireOrigin(webOrigin))
 	e.POST("/api/admin/orders/:orderId/payments/:paymentId/refunds", orders.RecordPayment(queries, true), canCollect, auth.RequireOrigin(webOrigin))
 }

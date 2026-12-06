@@ -1,3 +1,4 @@
+import { demoMode } from '@/lib/demoMode'
 import AppLayout from '../components/layout/AppLayout'
 import { lazy, Suspense } from 'react'
 import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
@@ -21,11 +22,13 @@ function RootLayout() {
 
   if (isStorefront) return <Outlet />
 
-  const panelPath = pathname === '/panel' || pathname === '/panel/'
-  if (import.meta.env.VITE_GOOGLE_PANEL_AUTH === 'true' && panelPath) {
+  const ordersPath = normalizedPath === '/orders' ||
+    /^\/orders\/[0-9a-f-]{36}$/i.test(normalizedPath)
+  if (!demoMode && import.meta.env.VITE_GOOGLE_PANEL_AUTH === 'true' &&
+    (normalizedPath === '/panel' || ordersPath)) {
     return (
       <Suspense fallback={<p role="status">Cargando panel…</p>}>
-        <GooglePanelAccess />
+        <GooglePanelAccess>{ordersPath ? <Outlet /> : null}</GooglePanelAccess>
       </Suspense>
     )
   }

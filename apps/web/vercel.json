@@ -7,6 +7,12 @@
       ],
       "destination": "https://kind-courtesy-pre-production.up.railway.app/api/auth/:path*"
     },
+    {
+      "source": "/api/admin/orders/:path*",
+      "has": [{ "type": "host", "value": "neon-nova.vercel.app" }],
+      "destination": "https://kind-courtesy-pre-production.up.railway.app/api/admin/orders/:path*"
+    },
+    { "source": "/orders/:path*", "destination": "/index.html" },
     { "source": "/catalogo/:path*", "destination": "/index.html" },
     { "source": "/panel", "destination": "/index.html" }
   ]

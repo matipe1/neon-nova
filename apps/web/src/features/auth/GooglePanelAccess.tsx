@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GoogleSignIn } from './GoogleSignIn'
 import logo from '../storefront/logo.png'
 
@@ -17,7 +18,8 @@ async function getPanelSession(signal: AbortSignal) {
   return session.role === 'admin' ? 'admin' : 'forbidden'
 }
 
-export function GooglePanelAccess() {
+export function GooglePanelAccess({ children }: { children?: ReactNode }) {
+  const queryClient = useQueryClient()
   const session = useQuery({
     queryKey: sessionQueryKey,
     queryFn: ({ signal }) => getPanelSession(signal),
@@ -33,12 +35,29 @@ export function GooglePanelAccess() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error('No pudimos confirmar el cierre.')
+      await queryClient.cancelQueries({ queryKey: ['railway-orders'] })
+      queryClient.removeQueries({ queryKey: ['railway-orders'] })
       await session.refetch()
     } catch {
       setLogoutError('No pudimos confirmar el cierre de sesión. Intentá de nuevo.')
     } finally {
       setBusy(false)
     }
+  }
+
+  if (children && session.data === 'admin' && !session.isError) {
+    return (
+      <main className="min-h-svh bg-zinc-950 p-5 text-zinc-100 sm:p-8">
+        <nav className="mb-6 flex items-center justify-between gap-4">
+          <Link className="underline" to="/panel">Panel de Neon Nova</Link>
+          <button type="button" className="underline" onClick={signOut} disabled={busy}>
+            {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}
+          </button>
+        </nav>
+        {logoutError && <p className="mb-4" role="alert">{logoutError}</p>}
+        {children}
+      </main>
+    )
   }
 
   const title = session.data === 'admin' ? 'Panel de Neon Nova' : 'Acceso al panel'
@@ -61,6 +80,9 @@ export function GooglePanelAccess() {
                 Reintentar
               </button>
             </>
+          )}
+          {session.data === 'admin' && (
+            <Link className="block underline" to="/orders">Ver pedidos y solicitudes</Link>
           )}
           {session.data === 'signed-out' && <GoogleSignIn />}
           {session.data === 'forbidden' && <p>Esta cuenta no tiene acceso al panel.</p>}

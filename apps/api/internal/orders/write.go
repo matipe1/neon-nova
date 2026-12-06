@@ -2,11 +2,13 @@ package orders
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/labstack/echo/v5"
 
@@ -62,7 +64,7 @@ func CreateManual(queries *db.Queries) echo.HandlerFunc {
 			CustomerPhone string `json:"customer_phone"`
 			Status        string `json:"status"`
 		}
-		if !decode(c, &input) || !input.budget.valid() || input.Status != "BUDGETED" {
+		if !decode(c, &input) || !input.budget.valid() || (input.Status != "BUDGETED" && input.Status != "CONFIRMED") {
 			return echo.NewHTTPError(http.StatusBadRequest, "Pedido manual inválido")
 		}
 		input.CustomerName = strings.TrimSpace(input.CustomerName)
@@ -78,7 +80,7 @@ func CreateManual(queries *db.Queries) echo.HandlerFunc {
 		}
 		raw, err := queries.CreateManualOrder(c.Request().Context(), payload)
 		if err != nil {
-			return storageError(c, err)
+			return orderWriteError(c, err)
 		}
 		var result struct {
 			ID        string `json:"id"`
@@ -127,4 +129,52 @@ func UpdateBudget(queries *db.Queries) echo.HandlerFunc {
 			return echo.NewHTTPError(http.StatusConflict, "El pedido cambió o ya no admite un presupuesto")
 		}
 	}
+}
+
+func ChangeStatus(queries *db.Queries) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		var id pgtype.UUID
+		var input struct {
+			Version int32  `json:"version"`
+			Status  string `json:"status"`
+		}
+		if id.Scan(c.Param("orderId")) != nil || !id.Valid || !decode(c, &input) || input.Version < 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, "Cambio de estado inválido")
+		}
+		switch input.Status {
+		case "CONFIRMED", "REJECTED", "COMPLETED", "CANCELLED":
+		default:
+			return echo.NewHTTPError(http.StatusBadRequest, "Estado inválido")
+		}
+		result, err := queries.ChangeOrderStatus(c.Request().Context(), db.ChangeOrderStatusParams{
+			OrderID: id, Version: input.Version, Status: input.Status,
+		})
+		if err != nil {
+			return orderWriteError(c, err)
+		}
+		switch result {
+		case "updated":
+			return c.JSON(http.StatusOK, struct {
+				Status  string `json:"status"`
+				Version int32  `json:"version"`
+			}{Status: input.Status, Version: input.Version + 1})
+		case "not_found":
+			return echo.NewHTTPError(http.StatusNotFound, "Pedido no encontrado")
+		default:
+			return echo.NewHTTPError(http.StatusConflict, "El pedido cambió o la transición es inválida")
+		}
+	}
+}
+
+func orderWriteError(c *echo.Context, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "P0001" {
+		switch pgErr.Message {
+		case "insufficient_order_stock":
+			return echo.NewHTTPError(http.StatusConflict, "Stock insuficiente para confirmar el pedido")
+		case "invalid_order_product":
+			return echo.NewHTTPError(http.StatusConflict, "El pedido contiene un producto o variante que ya no existe")
+		}
+	}
+	return storageError(c, err)
 }

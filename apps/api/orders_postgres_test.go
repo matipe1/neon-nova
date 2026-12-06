@@ -127,4 +127,37 @@ func TestAdminOrdersPostgres(t *testing.T) {
 		!strings.Contains(string(body), `"quoted_total":"125.00"`) {
 		t.Fatalf("precios original y cotizado inesperados: %s", body)
 	}
+	changeStatus := func(orderID, version, status string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPatch, "/api/admin/orders/"+orderID+"/status",
+			strings.NewReader(`{"version":`+version+`,"status":"`+status+`"}`))
+		req.Header.Set("Origin", "https://panel.example")
+		req.AddCookie(&http.Cookie{Name: "__Host-nn-panel-session", Value: token})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("estado del pedido: HTTP %d, esperaba %d: %s", rec.Code, want, rec.Body)
+		}
+	}
+	changeStatus(requestID, "1", "CONFIRMED", http.StatusConflict)
+	changeStatus(requestID, "2", "CONFIRMED", http.StatusOK)
+	body = get("/api/admin/orders/"+requestID, token, http.StatusOK)
+	if !strings.Contains(string(body), `"agreed_total":"125.00"`) {
+		t.Fatalf("importe acordado inesperado: %s", body)
+	}
+
+	exec(`INSERT INTO nn_products (id, slug, data) VALUES ('orders-test-stock', 'orders-test-stock', '{"fulfillment":"STOCK_ONLY"}')`)
+	defer exec("DELETE FROM nn_products WHERE id = 'orders-test-stock'")
+	exec("INSERT INTO nn_finished_stock (product_id, available) VALUES ('orders-test-stock', 1)")
+	defer exec("DELETE FROM nn_finished_stock WHERE product_id = 'orders-test-stock'")
+	defer exec("DELETE FROM nn_order_reservations WHERE order_id = $1", manualID)
+	exec("UPDATE nn_order_items SET product_id = 'orders-test-stock' WHERE order_id = $1", manualID)
+	changeStatus(manualID, "1", "CONFIRMED", http.StatusConflict)
+	exec("UPDATE nn_finished_stock SET available = 2 WHERE product_id = 'orders-test-stock'")
+	changeStatus(manualID, "1", "CONFIRMED", http.StatusOK)
+	changeStatus(manualID, "2", "CANCELLED", http.StatusOK)
+	var available int
+	if err := pool.QueryRow(t.Context(), "SELECT available FROM nn_finished_stock WHERE product_id = 'orders-test-stock'").Scan(&available); err != nil || available != 2 {
+		t.Fatalf("stock tras cancelar: %d, error: %v", available, err)
+	}
 }

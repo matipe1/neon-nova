@@ -43,3 +43,6 @@ SELECT nn_create_manual_order(sqlc.arg(payload)::jsonb)::jsonb;
 
 -- name: UpdateOrderBudget :one
 SELECT nn_update_order_budget(sqlc.arg(order_id)::uuid, sqlc.arg(payload)::jsonb)::text;
+
+-- name: ChangeOrderStatus :one
+SELECT nn_change_order_status(sqlc.arg(order_id)::uuid, sqlc.arg(version)::integer, sqlc.arg(status)::text)::text;

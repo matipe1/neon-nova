@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changeOrderStatus = `-- name: ChangeOrderStatus :one
+SELECT nn_change_order_status($1::uuid, $2::integer, $3::text)::text
+`
+
+type ChangeOrderStatusParams struct {
+	OrderID pgtype.UUID
+	Version int32
+	Status  string
+}
+
+func (q *Queries) ChangeOrderStatus(ctx context.Context, arg ChangeOrderStatusParams) (string, error) {
+	row := q.db.QueryRow(ctx, changeOrderStatus, arg.OrderID, arg.Version, arg.Status)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createManualOrder = `-- name: CreateManualOrder :one
 SELECT nn_create_manual_order($1::jsonb)::jsonb
 `

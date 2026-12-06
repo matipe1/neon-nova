@@ -19,6 +19,8 @@ import (
 	"github.com/matipe1/neon-nova/apps/api/internal/catalog/db"
 	"github.com/matipe1/neon-nova/apps/api/internal/checkout"
 	checkoutdb "github.com/matipe1/neon-nova/apps/api/internal/checkout/db"
+	"github.com/matipe1/neon-nova/apps/api/internal/orders"
+	ordersdb "github.com/matipe1/neon-nova/apps/api/internal/orders/db"
 )
 
 func main() {
@@ -76,6 +78,8 @@ func main() {
 			if !auth.Register(e, clientID, clientSecret, webOrigin, adminSubject, queries) {
 				log.Fatal("no se pudo configurar el login de Google")
 			}
+
+			registerOrders(e, pool, queries, adminSubject)
 		}
 
 		if origin := os.Getenv("CHECKOUT_WEB_ORIGIN"); origin != "" {
@@ -98,4 +102,11 @@ func main() {
 	if err := server.Start(ctx, e); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func registerOrders(e *echo.Echo, pool *pgxpool.Pool, sessions *authdb.Queries, adminSubject string) {
+	queries := ordersdb.New(pool)
+	canRead := auth.RequirePermission(sessions, adminSubject, auth.OrdersRead)
+	e.GET("/api/admin/orders", orders.List(queries), canRead)
+	e.GET("/api/admin/orders/:orderId", orders.Get(queries), canRead)
 }

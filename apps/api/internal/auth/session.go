@@ -51,32 +51,58 @@ func createSession(c *echo.Context, queries *db.Queries, subject string) error {
 }
 
 func currentSession(c *echo.Context, queries *db.Queries, adminSubject string) error {
+	role, err := panelRole(c, queries, adminSubject)
+	if err != nil {
+		return err
+	}
+
+	return c.JSON(http.StatusOK, struct {
+		Role string `json:"role"`
+	}{Role: role})
+}
+
+func panelRole(c *echo.Context, queries *db.Queries, adminSubject string) (string, error) {
 	noStore(c)
 
 	cookie, err := c.Cookie(sessionCookie)
 	if err != nil || cookie.Value == "" {
-		return echo.NewHTTPError(http.StatusUnauthorized, "Sesión requerida")
+		return "", echo.NewHTTPError(http.StatusUnauthorized, "Sesión requerida")
 	}
 
 	hash := sha256.Sum256([]byte(cookie.Value))
 	session, err := queries.GetActiveSession(c.Request().Context(), hash[:])
 	if errors.Is(err, pgx.ErrNoRows) {
-		return echo.NewHTTPError(http.StatusUnauthorized, "Sesión requerida")
+		return "", echo.NewHTTPError(http.StatusUnauthorized, "Sesión requerida")
 	}
 	if err != nil {
 		c.Logger().Error("no se pudo consultar la sesión del panel",
 			"request_id", c.Response().Header().Get(echo.HeaderXRequestID),
 			"error", err,
 		)
-		return echo.NewHTTPError(http.StatusInternalServerError, "No se pudo consultar la sesión")
+		return "", echo.NewHTTPError(http.StatusInternalServerError, "No se pudo consultar la sesión")
 	}
 	if session.GoogleSubject != adminSubject {
-		return echo.NewHTTPError(http.StatusForbidden, "Cuenta sin acceso al panel")
+		return "", echo.NewHTTPError(http.StatusForbidden, "Cuenta sin acceso al panel")
 	}
 
-	return c.JSON(http.StatusOK, struct {
-		Role string `json:"role"`
-	}{Role: "admin"})
+	return "admin", nil
+}
+
+const OrdersRead = "orders:read"
+
+func RequirePermission(queries *db.Queries, adminSubject, permission string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			role, err := panelRole(c, queries, adminSubject)
+			if err != nil {
+				return err
+			}
+			if role != "admin" || permission != OrdersRead {
+				return echo.NewHTTPError(http.StatusForbidden, "Permiso insuficiente")
+			}
+			return next(c)
+		}
+	}
 }
 
 func logout(c *echo.Context, queries *db.Queries, webOrigin string) error {

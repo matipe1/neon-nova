@@ -5,6 +5,7 @@ import { PanelFilterSelect } from '@/components/ui/PanelFilters'
 import { PanelTable, RecordIdentity, tableCellStyle, tableRowStyle } from '@/components/ui/PanelTable'
 import BadgeStatus from '@/components/ui/BadgeStatus'
 import type { OrderStatus } from '@/types/domain'
+import { RailwayBudgetForm, RailwayOrderPayments, RailwayOrderStatusActions, type BudgetLine, type Payment } from './RailwayOrderActions'
 import { orderStatusLabels } from './orderStatus'
 
 interface OrderSummary {
@@ -23,7 +24,14 @@ interface OrderDetail extends OrderSummary {
   customer_notes: string | null
   delivery_preference: string | null
   payment_preference: string | null
-  items: { position: number; item_name: string; quantity: number; unit_sale_price: string }[]
+  version: number
+  internal_notes: string | null
+  original_web_total?: string
+  quoted_total?: string
+  agreed_total?: string
+  balance: string
+  payments: Payment[]
+  items: (BudgetLine & { position: number })[]
 }
 
 interface OrderPage {
@@ -58,7 +66,10 @@ export function RailwayOrderList() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-bold">Pedidos y presupuestos</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold">Pedidos y presupuestos</h1>
+        <Link className="rounded-lg bg-violet-700 px-4 py-2 text-white" to="/orders/new">Crear pedido</Link>
+      </div>
       <PanelFilterSelect aria-label="Estado del pedido" value={status} onChange={(event) => setStatus(event.target.value)}>
         <option value="">Todos los estados</option>
         {Object.entries(orderStatusLabels).filter(([key]) => key !== 'PENDING').map(([key, label]) => (
@@ -120,6 +131,15 @@ export function RailwayOrderDetail({ orderId }: { orderId: string }) {
             ))}
           </PanelTable>
           <p className="font-semibold">Total · {money.format(Number(order.total_price))}</p>
+          {order.original_web_total && <p>Total original web · {money.format(Number(order.original_web_total))}</p>}
+          <RailwayOrderStatusActions order={order} />
+          {(order.status === 'UNCONFIRMED' || order.status === 'BUDGETED') && (
+            <details className="space-y-3">
+              <summary className="cursor-pointer underline">Editar presupuesto</summary>
+              <RailwayBudgetForm key={order.version} order={order} />
+            </details>
+          )}
+          <RailwayOrderPayments order={order} />
         </>
       )}
     </div>

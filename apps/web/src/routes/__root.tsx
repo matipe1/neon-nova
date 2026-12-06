@@ -22,7 +22,7 @@ function RootLayout() {
 
   if (isStorefront) return <Outlet />
 
-  const ordersPath = normalizedPath === '/orders' ||
+  const ordersPath = normalizedPath === '/orders' || normalizedPath === '/orders/new' ||
     /^\/orders\/[0-9a-f-]{36}$/i.test(normalizedPath)
   if (!demoMode && import.meta.env.VITE_GOOGLE_PANEL_AUTH === 'true' &&
     (normalizedPath === '/panel' || ordersPath)) {

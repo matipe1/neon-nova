@@ -12,11 +12,11 @@ import { storefrontApiUrl } from './storefrontApi'
 import { whatsappUrl } from './whatsapp'
 import { checkoutLinePayload, CheckoutValidationError, createCatalogOrder, money } from './checkout'
 import type { CartLine, CheckoutLine } from './checkout'
+import { cartKey, countCartUnits, readCart } from './cart'
 import chop from './chop-boca.jpg'
 import './storefront.css'
 import './catalog.css'
 
-const cartKey = demoMode ? 'neonnova.demo.cart.v1' : 'neonnova.cart.v1'
 const attemptKey = cartKey + '.attempt'
 const lineKey = ({ productId, variantId, notes }: CartLine) => JSON.stringify([productId, variantId, notes])
 const formatMoney = (amount: number) => money.format(Math.round(amount * 100) / 100)
@@ -58,18 +58,6 @@ function matchesIdentifier(item: { id: string }, value?: string) {
   return value === item.id || value?.split('--').at(-1) === item.id
 }
 
-function initialCart(): CartLine[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(cartKey) ?? '[]')
-    if (!Array.isArray(stored)) return []
-    return stored.filter((line): line is CartLine => line && typeof line.productId === 'string'
-      && typeof line.variantId === 'string' && typeof line.notes === 'string' && line.notes.length <= 150
-      && Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= 99).slice(0, 30)
-  } catch {
-    return []
-  }
-}
-
 function productImages(product: CatalogProduct) {
   return product.images?.length ? product.images : product.id === 'catalog-chop-boca' ? [chop] : []
 }
@@ -85,7 +73,8 @@ function ProductImage({ url, name }: { url?: string; name: string }) {
     : <div className="catalog-image-fallback" aria-hidden="true"><ShoppingBag size={28} /></div>
 }
 
-export function StorefrontCatalog({ category, productSlug, presentation, onPresentationChange }: {
+export function StorefrontCatalog({ category, productSlug, presentation, onPresentationChange, openCart = false }: {
+  openCart?: boolean
   category?: string
   productSlug?: string
   presentation?: string
@@ -93,9 +82,10 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
 }) {
   const query = useQuery({ queryKey: ['public-catalog'], queryFn: listCatalog })
   const client = useQueryClient()
-  const [cart, setCart] = useState(initialCart)
+  const [cart, setCart] = useState(readCart)
   const viewKey = cartKey + '.view.' + (productSlug ?? category ?? 'catalog')
   const [view, setView] = useState<'catalog' | 'cart' | 'checkout' | 'done'>(() => {
+    if (openCart && cart.length) return 'cart'
     const saved = readDraft(viewKey).view
     return cart.length && (saved === 'checkout' || saved === 'cart') ? saved : 'catalog'
   })
@@ -114,7 +104,7 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
   const selectedCategory = categories.find(({ id }) => id === category)
   const categoryProducts = products.filter((product) => product.category_id === selectedCategory?.id)
   const selectedProduct = productSlug ? products.find((product) => product.slug === productSlug) : undefined
-  const productNotFound = Boolean(productSlug && query.isSuccess && !selectedProduct)
+  const productNotFound = Boolean(view === 'catalog' && productSlug && query.isSuccess && !selectedProduct)
   const entries = cart.map((line) => {
     const product = products.find(({ id }) => id === line.productId)
     const variant = product?.variants?.find(({ id }) => id === line.variantId)
@@ -123,7 +113,7 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
   })
   const total = entries.reduce((sum, { line, price }) => sum + line.quantity * (price ?? 0), 0)
   const canCheckout = cart.length > 0 && entries.every(({ price }) => price && price > 0)
-  const unitCount = cart.reduce((sum, line) => sum + line.quantity, 0)
+  const unitCount = countCartUnits(cart)
 
   function setContact(next: typeof emptyContact) {
     updateContact(next)
@@ -251,7 +241,7 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
 
   return (
     <div className="storefront catalog-store" id="inicio">
-      <div className="catalog-header"><StorefrontHeader /></div>
+      <div className="catalog-header"><StorefrontHeader cartCount={unitCount} cartDisabled={busy} onOpenCart={() => navigate('cart')} /></div>
       <main className="shell catalog">
         {view === 'catalog' && (selectedProduct || category) && (
           <Link className="catalog-back" to="/catalogo" search={{ categoria: selectedProduct?.category_id }}>
@@ -379,12 +369,6 @@ export function StorefrontCatalog({ category, productSlug, presentation, onPrese
           <Link className="catalog-back" to="/catalogo" search={{ categoria: undefined }} onClick={() => navigate('catalog')}>Volver a categorías</Link>
         </div>}
       </main>
-      {!productNotFound && view === 'catalog' && unitCount > 0 && (
-        <div className="catalog-cart-bar"><div className="shell catalog-actions">
-          <button className="button primary" onClick={() => navigate('cart')}><ShoppingBag size={18} aria-hidden="true" /> <span>Ver mi pedido ({unitCount})</span></button>
-          <strong>{formatMoney(total)}</strong>
-        </div></div>
-      )}
       <StorefrontFooter />
     </div>
   )

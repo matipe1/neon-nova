@@ -13,7 +13,7 @@
 .catalog-store .catalog-product-body { display: grid; grid-template-rows: 2.8em auto auto; align-content: start; gap: .7rem; padding: 1rem; }
 .catalog-store .catalog-product h3 { line-height: 1.4; font-weight: 700; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .catalog-store .catalog-product p { font-weight: 700; }
-.catalog-store :is(.catalog-product, .catalog-cart-bar) .button { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; }
+.catalog-store .catalog-product .button { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; }
 .catalog-store .button svg { flex-shrink: 0; }
 .catalog-store .catalog-media { aspect-ratio: 4 / 3; background: #ede4ef; overflow: hidden; }
 .catalog-store .catalog-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -50,7 +50,6 @@
 .catalog-store .catalog-units input::-webkit-inner-spin-button { appearance: none; }
 .catalog-store .catalog-units span { position: absolute; inset-inline-end: .65rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .catalog-store .catalog-cart-lines + .catalog-actions { margin-top: 1rem; }
-.catalog-store .catalog-cart-bar { position: sticky; z-index: 3; bottom: 0; padding: .8rem 0 max(.8rem, env(safe-area-inset-bottom)); background: #251935; color: #fff8ef; }
 .catalog-store .catalog-alert { color: #8b252b; margin-bottom: 1rem; }
 .catalog-store .catalog-notice { margin-top: 1rem; }
 @media (max-width: 850px) {

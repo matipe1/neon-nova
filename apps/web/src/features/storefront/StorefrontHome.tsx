@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, MessageCircle, Package, ShoppingCart } from 'lucide-react'
 import { StorefrontHeader } from './StorefrontHeader'
+import { countCartUnits, readCart } from './cart'
 import { whatsappUrl } from './whatsapp'
 import chop from './chop-boca.jpg'
 import { StorefrontFooter } from './StorefrontFooter'
@@ -15,6 +16,7 @@ const steps = [
 ]
 
 export function StorefrontHome() {
+  const [cartCount] = useState(() => countCartUnits(readCart()))
   const heroRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function StorefrontHome() {
   return (
     <div className="storefront storefront-home">
       <div className="dark" id="inicio">
-        <StorefrontHeader isHome />
+        <StorefrontHeader isHome cartCount={cartCount} />
         <section className="hero shell" ref={heroRef} aria-labelledby="hero-title">
         <div className="bubble warm" aria-hidden="true"></div><div className="bubble violet" aria-hidden="true"></div>
         <div><h1 id="hero-title"><span>Materializá tus</span><span className="display">ideas en 3D</span></h1><p>Chops, llaveros y diseños propios impresos en 3D.</p><div className="actions"><Link className="button primary" to="/catalogo">Ver catálogo</Link><a className="secondary" href="#personalizados">Pedidos por cantidad</a></div></div>

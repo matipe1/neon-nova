@@ -326,3 +326,40 @@
     transform:translate(25px,-35px)
   }
 }
+
+.storefront header .storefront-cart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .65rem;
+  flex: none;
+  border: 1px solid #fff4;
+  border-radius: .5rem;
+  background: #fff1;
+  color: inherit;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.storefront header:has(.storefront-cart) nav {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 700px) {
+  .storefront header:has(.storefront-cart) {
+    flex-wrap: wrap;
+    gap: 0 .75rem;
+    padding-block: .55rem;
+  }
+
+  .storefront header:has(.storefront-cart) nav {
+    order: 1;
+    width: 100%;
+    margin-inline-start: 0;
+    flex-wrap: wrap;
+    row-gap: .25rem;
+  }
+}

@@ -1,13 +1,7 @@
 .storefront .landing-footer {
-  background: linear-gradient(to bottom, var(--footer-fade-from, var(--cream)), #24232a var(--footer-fade));
-  --footer-fade: clamp(48px, 7vw, 112px);
-  color: #fff8ef;
-  padding-block: calc(var(--footer-fade) + clamp(28px, 4vw, 64px)) 20px;
-}
-
-.storefront-home .landing-footer {
-  --footer-fade: 0px;
   background: #24232a;
+  color: #fff8ef;
+  padding-block: clamp(28px, 4vw, 64px) 20px;
 }
 
 .storefront .landing-footer-main,
